@@ -309,8 +309,7 @@
       }
       world.area = "park";
       world.ranger = start();
-      return world.stego.notes === stegoNotes.length ? "Zurück im Park. Das Stegosaurus-Gehege ist freigeschaltet." :
-        "Das Feldbuch ist vollständig. Jetzt kann das Gehege gebaut werden.";
+      return "Zurück im Park. Im Feldbuch stehen deine Beobachtungen.";
     }
     world.discovered++;
     if (world.discovered === sites.length) {
