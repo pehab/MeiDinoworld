@@ -12,3 +12,6 @@ dialog{background:#1b291ef7;color:inherit;border:1px solid #9caa74;border-radius
 #graphics-error{position:absolute;inset:24% 12% auto;background:#1a261c;border:1px solid #c8b280;padding:20px;border-radius:12px;z-index:8}
 @media(max-width:620px) and (orientation:portrait){#objective{max-width:86vw}#notice{bottom:116px}#actions{max-width:55vw}.menu-card{padding:16px}}
 @media(max-height:440px){.menu-card{padding:12px 19px}.menu-card img{width:44px;height:44px;float:left;margin-right:10px}.menu-card h1{padding-top:7px}.menu-card .quiet{margin-top:8px}#objective{top:89px}#world-list{max-height:27vh}}
+
+#game,#scene{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.world-row{display:flex;gap:6px;min-width:0}.world-row .world-entry{flex:1;min-width:0}

@@ -71,6 +71,12 @@ assert.equal(g.expedition(migrated),true);
 assert.equal(g.exploring(migrated),true);
 assert.equal(g.expedition(migrated),false);
 assert.equal(g.build(migrated,"stegoFence"),false);
+assert.equal(migrated.area,"scout");
+for(const point of g.fernTrail){
+  Object.assign(migrated.ranger,point);
+  assert.ok(g.interact(migrated));
+}
+assert.equal(migrated.area,"grove");
 for(const point of g.stegoNotes){
   Object.assign(migrated.caveRanger,point);
   assert.ok(g.interact(migrated));
@@ -93,3 +99,20 @@ assert.notEqual(migrated.feed,migrated.stego.feed);
 g.save(storage,{worlds:[migrated],last:migrated.id});
 assert.equal(g.load(storage).worlds[0].stego.young,true);
 console.log("Stegosaurus progression, capacity and old saves passed.");
+
+g.advance(migrated,20);
+assert.equal(g.build(migrated,"snack"),true);
+assert.equal(g.build(migrated,"souvenir"),true);
+assert.equal(g.canWalkVisitor(migrated,g.visitorEntry),true);
+assert.equal(g.canWalkVisitor(migrated,{x:2,z:0}),false);
+const visit={position:{...g.visitorEntry},wallet:20};
+assert.equal(g.guestPurchase(migrated,visit,"snack",0),false);
+Object.assign(visit.position,g.shops.snack);
+assert.equal(g.guestPurchase(migrated,visit,"snack",0),"Apfelsaft");
+assert.equal(visit.wallet,18);
+Object.assign(visit.position,g.shops.souvenir);
+assert.equal(g.guestPurchase(migrated,visit,"souvenir",0),"Dino-Postkarte");
+assert.equal(migrated.souvenirs["Dino-Postkarte"],1);
+g.advance(migrated,30);
+assert.ok(migrated.shopIncome>0);
+console.log("Visitor paths, purchases and shop income passed.");

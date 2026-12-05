@@ -9,6 +9,7 @@ uniform vec3 sunDirection;
 uniform vec3 mist;
 uniform float cavern;
 uniform float elapsed;
+uniform bool fastMode;
 uniform sampler2D shadows;
 out vec4 pixel;
 float hash(vec3 p){
@@ -22,7 +23,7 @@ float noise(vec3 p){
 }
 void main(){
  vec3 n=normalize(vNormal);vec3 p=vWorld;
- float broad=noise(p*.48), fine=noise(p*15.0), grain=noise(p*62.0);
+ float broad=noise(p*.48), fine=fastMode ? hash(floor(p*15.0)) : noise(p*15.0), grain=hash(floor(p*62.0));
  vec3 base=vPigment.rgb;
  float kind=vPigment.a;
  float rough=.82+.29*broad+.14*(fine-.5)+.07*(grain-.5);
@@ -33,16 +34,16 @@ void main(){
    float scales=abs(sin(skinUV.x+.66*fine)*sin(skinUV.y+.56*grain));
    float scalesContrast=1.0-smoothstep(.35,1.75,width);
    float darkPatch=smoothstep(.27,.58,patches)*.21;
-   float mottling=smoothstep(.53,.79,noise(p*6.5));
+   float mottling=smoothstep(.53,.79,fastMode ? fine : noise(p*6.5));
    base=mix(base*vec3(.76,.80,.71),base*vec3(1.15,1.09,.92),.30+.54*patches);
    rough=.82+darkPatch+mottling*.06+scalesContrast*(.12*smoothstep(.03,.63,scales)-.05);
  }
  if(kind>1.5 && kind<2.5){
-   float bands=sin(p.y*8.0+noise(p*1.6)*5.0);
-   rough=.72+.32*noise(p*2.7)+bands*.065+fine*.10;
+   float bands=sin(p.y*8.0+(fastMode ? broad : noise(p*1.6))*5.0);
+   rough=.72+.32*(fastMode ? broad : noise(p*2.7))+bands*.065+fine*.10;
  }
  if(kind>3.5){
-   float meadow=noise(p*.72), blades=noise(vec3(p.x*45.0,0.0,p.z*55.0));
+   float meadow=fastMode ? broad : noise(p*.72), blades=hash(floor(vec3(p.x*45.0,0.0,p.z*55.0)));
    float tintStrength=smoothstep(.49,.74,meadow)*.25;
    base=mix(base,base*vec3(1.10,1.12,.74),tintStrength);
    rough=.77+.34*broad+.13*fine+.12*blades;
@@ -52,10 +53,11 @@ void main(){
  float direct=max(0.0,dot(n,sunDirection));
  if(all(greaterThan(proj,vec3(0))) && all(lessThan(proj,vec3(1)))){
   float bias=.0009+.0020*(1.0-direct);
-  for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++){
-    shade+=step(texture(shadows,proj.xy+vec2(float(x),float(y))/1536.0).r+bias,proj.z);
+  for(int x=0;x<2;x++)for(int y=0;y<2;y++){
+    vec2 offset=(vec2(float(x),float(y))-.5)/1024.0;
+    shade+=step(texture(shadows,proj.xy+offset).r+bias,proj.z);
   }
-  shade/=9.0;
+  shade*=.25;
  }
  float hemi=.64+.29*n.y;
  vec3 color=base*rough*(hemi*vec3(.62,.72,.83)+direct*(1.0-shade)*vec3(.99,.88,.68));

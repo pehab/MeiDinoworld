@@ -33,7 +33,7 @@ void main(){
 
 class DinoRenderer {
   static async create(canvas) {
-    const gl = canvas.getContext("webgl2", { antialias: true, alpha: false });
+    const gl = canvas.getContext("webgl2", { antialias: false, alpha: false });
     if (!gl) throw new Error("WebGL 2 unavailable");
     const shaders = await Promise.all(["scene.vert", "scene.frag"].map(async path => {
       const response = await fetch(path);
@@ -56,11 +56,12 @@ class DinoRenderer {
     this.wildlife = this.createBuffer();
     this.depth = gl.createTexture();
     this.shadowMap = gl.createFramebuffer();
-    this.shadowSize = 1536;
+    this.shadowSize = 1024;
+    this.mobile = Boolean(globalThis.DinoSaves) || window.matchMedia("(pointer: coarse)").matches;
     this.setupShadows();
     gl.enable(gl.DEPTH_TEST);
     this.locations = Object.fromEntries(
-      ["viewProjection", "lightProjection", "cameraPosition", "sunDirection", "mist", "cavern", "shadows", "elapsed"]
+      ["viewProjection", "lightProjection", "cameraPosition", "sunDirection", "mist", "cavern", "shadows", "elapsed", "fastMode", "animatedWildlife"]
         .map(name => [name, gl.getUniformLocation(this.program, name)])
     );
     this.shadowLocation = gl.getUniformLocation(this.shadowProgram, "lightProjection");
@@ -129,7 +130,6 @@ class DinoRenderer {
 
   setEntities(data) {
     this.upload(this.entities, data, this.gl.DYNAMIC_DRAW);
-    this.entitiesChanged = true;
   }
 
   setWildlife(data) {
@@ -140,6 +140,7 @@ class DinoRenderer {
     const meshes = includeMoving ? [this.staticMesh, this.entities, this.wildlife] : [this.staticMesh];
     for (const target of meshes) {
       if (!target.count) continue;
+      if (includeMoving) this.gl.uniform1i(this.locations.animatedWildlife, target === this.wildlife ? 1 : 0);
       this.gl.bindVertexArray(target.vao);
       this.gl.drawArrays(this.gl.TRIANGLES, 0, target.count);
     }
@@ -148,24 +149,23 @@ class DinoRenderer {
   draw(frame, time) {
     const { gl, canvas } = this;
     const expedition = frame.cavern > 0;
-    const scale = Math.min(window.devicePixelRatio || 1, expedition ? 1 : 1.35,
-      (expedition ? 980 : 1550) / Math.max(canvas.clientWidth, canvas.clientHeight, 1));
+    const maxPixels = this.mobile ? (expedition ? 820 : 920) : 1150;
+    const scale = Math.min(window.devicePixelRatio || 1, 1, maxPixels / Math.max(canvas.clientWidth, canvas.clientHeight, 1));
     const width = Math.max(1, Math.round(canvas.clientWidth * scale));
     const height = Math.max(1, Math.round(canvas.clientHeight * scale));
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
     }
-    if (this.refreshShadow || (!expedition && this.entitiesChanged)) {
+    if (this.refreshShadow) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowMap);
       gl.viewport(0, 0, this.shadowSize, this.shadowSize);
       gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.useProgram(this.shadowProgram);
       gl.uniformMatrix4fv(this.shadowLocation, false, frame.light);
-      this.drawMeshes(!expedition);
+      this.drawMeshes(false);
       this.refreshShadow = false;
     }
-    this.entitiesChanged = false;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, width, height);
     gl.clearColor(...frame.mist, 1);
@@ -185,6 +185,7 @@ class DinoRenderer {
     gl.uniform3fv(this.locations.mist, frame.mist);
     gl.uniform1f(this.locations.cavern, frame.cavern);
     gl.uniform1f(this.locations.elapsed, time);
+    gl.uniform1i(this.locations.fastMode, this.mobile ? 1 : 0);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.depth);
     gl.uniform1i(this.locations.shadows, 0);

@@ -21,7 +21,8 @@ const keyMap = { ArrowUp:"up", w:"up", ArrowDown:"down", s:"down", ArrowLeft:"le
 let slots, world, renderer, gameTime = 0, accumulator = 0, last = 0, lastEntities = -1;
 let orbit = 0, pitch = 0, zoom = 1, angle = 3.14, drag, toastTimer;
 let sceneDirty = true, sceneKey = "", cameraDirty = true, panelMode = "", near = false, recovering = false;
-let contextLost = false, previousFrame = null, wasMoving = false, lastWildlife = -1;
+let contextLost = false, previousFrame = null, wasMoving = false, lastWildlife = null;
+let visit = null, pendingAutosave = false, lastSaveClock = 0, lastDraw = 0;
 
 function loadSlots() {
   try {
@@ -55,7 +56,18 @@ function renderMenu() {
     summary.textContent = slot.admitted ? (World.countDinos(slot) + " Dinos") : slot.notes === World.observations.length ? "Parkbau" : "Erkundung";
     button.append(name, summary);
     button.addEventListener("click", () => selectWorld(slot));
-    list.append(button);
+    const row = document.createElement("div");
+    row.className = "world-row";
+    row.append(button);
+    if (slot.buildings.gate) {
+      const guest = document.createElement("button");
+      guest.type = "button";
+      guest.textContent = "Besuchen";
+      guest.setAttribute("aria-label", slot.name + " besuchen");
+      guest.addEventListener("click", () => selectWorld(slot, true));
+      row.append(guest);
+    }
+    list.append(row);
   }
   $("world-name").placeholder = slots.worlds.length ? "Weitere Welt" : "z. B. Farnwald";
 }
@@ -69,8 +81,11 @@ function resetCamera() {
   sceneDirty = cameraDirty = true;
   lastEntities = -1;
 }
-function selectWorld(slot) {
+function selectWorld(slot, asVisitor = false) {
   world = slot;
+  visit = asVisitor ? { position: { ...World.visitorEntry }, wallet: 20 } : null;
+  pendingAutosave = false;
+  lastSaveClock = world.clock;
   slots.last = world.id;
   persist();
   gameTime = world.clock;
@@ -85,6 +100,8 @@ function showMenu() {
   if (!persist()) return;
   if (panel.open) panel.close();
   world = null;
+  visit = null;
+  pendingAutosave = false;
   game.hidden = true;
   $("menu").hidden = false;
   $("notice").hidden = true;
@@ -94,26 +111,32 @@ function showMenu() {
   renderMenu();
 }
 function explorer() {
-  return world && World.exploring(world);
+  return world && !visit && World.exploring(world);
 }
 function getScene() {
   if (!world) return "park";
+  if (visit) return "visitor";
   if (world.area !== "park") return world.area;
   return explorer() ? "trail" : world.buildings.stegoFence ? "expanded" : "park";
 }
 function position() {
-  return world.area === "park" ? world.ranger : world.caveRanger;
+  if (visit) return visit.position;
+  return world.area === "park" || world.area === "scout" ? world.ranger : world.caveRanger;
 }
 function updateHud() {
   if (!world) return;
   $("area").textContent = presets[getScene()].title;
-  $("cash").textContent = world.cash + " €";
+  $("cash").textContent = visit ? visit.wallet + " € Spielgeld" : world.cash + " €";
+  $("cash").setAttribute("aria-label", visit ? "Besucherguthaben" : "Parkkasse");
   $("guest-count").textContent = world.visitors.length + " Besucher";
   $("dino-count").textContent = World.countDinos(world) + " Dinos";
-  $("movement").hidden = !explorer();
-  $("build-open").hidden = Boolean(explorer());
+  $("movement").hidden = !visit && !explorer();
+  $("build-open").hidden = Boolean(visit || explorer());
+  $("book-open").hidden = Boolean(visit);
+  $("guest-bag").hidden = !visit;
+  $("menu-open").textContent = visit ? "Besuch beenden" : "Welten";
   $("build-open").textContent = world.buildings.gate ? "Park verwalten" : "Park bauen";
-  const target = World.objective(world);
+  const target = visit ? null : World.objective(world);
   $("objective").hidden = !target;
   if (target) {
     $("objective-title").textContent = target.description;
@@ -121,6 +144,13 @@ function updateHud() {
   }
 }
 function updateObjective(frame) {
+  if (visit) {
+    const shop = World.guestShop(world, visit.position);
+    $("interact").hidden = !shop;
+    if (shop) $("interact").textContent = World.shops[shop].name;
+    $("marker").hidden = true;
+    return;
+  }
   const target = world && World.objective(world);
   if (!target) {
     $("marker").hidden = $("interact").hidden = true;
@@ -129,7 +159,7 @@ function updateObjective(frame) {
   const pos = position(), distance = World.between(pos, target);
   near = World.canInteract(pos, target);
   $("interact").hidden = !near;
-  $("distance").textContent = near ? "In Reichweite" : Math.ceil(distance) + " m";
+  $("distance").textContent = near ? "In Reichweite" : target.search && distance > 5 ? "Suchbereich" : Math.ceil(distance) + " m";
   const f = orientation();
   const heading = Math.atan2((target.x-pos.x)*f.right[0]+(target.z-pos.z)*f.right[1],
     (target.x-pos.x)*f.front[0]+(target.z-pos.z)*f.front[1]);
@@ -141,7 +171,7 @@ function updateObjective(frame) {
   const x = (m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12]) / w;
   const y = (m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13]) / w;
   const marker = $("marker");
-  marker.hidden = w <= 0 || Math.abs(x) > .94 || Math.abs(y) > .90;
+  marker.hidden = (target.search && distance > 5) || w <= 0 || Math.abs(x) > .94 || Math.abs(y) > .90;
   marker.style.left = (50 + 50 * x) + "%";
   marker.style.top = (50 - 50 * y) + "%";
 }
@@ -155,6 +185,11 @@ function notice(text) {
 }
 function interact() {
   if (!world || panel.open) return;
+  if (visit) {
+    const key = World.guestShop(world, visit.position);
+    if (key) openPanel(key);
+    return;
+  }
   const old = world.area;
   const message = World.interact(world);
   if (!message) return;
@@ -187,6 +222,24 @@ function renderPanel() {
   if (!world || !panelMode) return;
   const target = $("panel-content");
   target.replaceChildren();
+  if (visit) {
+    const shop = World.shops[panelMode];
+    $("panel-title").textContent = shop?.name ?? "Mitbringsel";
+    if (!shop) {
+      const items = Object.entries(world.souvenirs);
+      if (!items.length) panelText(target, "Hier landen deine Einkäufe vom Souvenirstand.");
+      for (const [name, count] of items) panelText(target, count + " × " + name);
+      return;
+    }
+    panelText(target, visit.wallet + " € Spielgeld");
+    shop.items.forEach((item, index) => {
+      panelRow(target, item.name, item.price + " € Spielgeld", visit.wallet >= item.price, () => {
+        const name = World.guestPurchase(world, visit, panelMode, index);
+        if (name) changed(name + " gekauft.");
+      });
+    });
+    return;
+  }
   if (panelMode === "book") {
     $("panel-title").textContent = "Feldbuch";
     panelText(target, "Triceratops · " + world.notes + " von " + World.observations.length + " Beobachtungen");
@@ -198,13 +251,13 @@ function renderPanel() {
     return;
   }
   $("panel-title").textContent = world.buildings.gate ? "Park verwalten" : "Park bauen";
-  panelText(target, "Kasse " + world.cash + " € · Eintritt " + world.income + " €");
+  panelText(target, "Kasse " + world.cash + " € · Eintritt " + world.income + " € · Stände " + world.shopIncome + " €");
   if (world.buildings.gate && world.stego.notes < World.stegoNotes.length) {
     panelRow(target, "Expedition zum Farnwald", "Eine neue Spur führt ins Tal der Stegosaurier", true, () => {
       if (!World.expedition(world)) return;
       panel.close();
       resetCamera();
-      changed("Folge den Hinweisen im Farnwald und beobachte die Stegosaurier.");
+      changed("Suche am Waldrand nach Spuren. Der Pfeil zeigt in den Suchbereich.");
     });
   }
   for (const [key, building] of Object.entries(World.buildings)) {
@@ -226,7 +279,7 @@ function renderHerd(target, herd, species, stegosaurus) {
     panelRow(target, species + " aufnehmen", ready ? "Zwei ausgewachsene Tiere ziehen ein" :
       "Benötigt Gehege, Wasser, Futter und Rückzugsort", ready, () => {
         if (!World.admit(world, stegosaurus)) return;
-        lastEntities = -1;
+        lastWildlife = null;
         panel.close();
         changed(species + "-Paar eingezogen.");
       });
@@ -258,16 +311,27 @@ function orientation() {
   return { front: [-Math.sin(base + orbit), -Math.cos(base + orbit)], right: [Math.cos(base + orbit), -Math.sin(base + orbit)] };
 }
 function move(seconds) {
-  if (!explorer() || panel.open) return false;
+  if ((!visit && !explorer()) || panel.open) return false;
   const directions = new Set([...pressed, ...touch.values()]);
   const x = Number(directions.has("right")) - Number(directions.has("left"));
   const z = Number(directions.has("up")) - Number(directions.has("down"));
   if (!x && !z) return false;
-  const { front, right } = orientation(), speed = 5.0 * seconds / Math.hypot(x,z);
+  const { front, right } = orientation(), speed = (visit ? 4.7 : 5.0) * seconds / Math.hypot(x,z);
   const dx = (front[0]*z+right[0]*x)*speed, dz = (front[1]*z+right[1]*x)*speed;
-  const p = position(), expedition = world.area !== "park";
-  p.x = clamp(p.x + dx, expedition ? -9 : 1, expedition ? 10 : 16);
-  p.z = clamp(p.z + dz, expedition ? -2.35 : -.8, expedition ? 13 : 14);
+  const p = position();
+  if (visit) {
+    if (World.canWalkVisitor(world, { x: p.x + dx, z: p.z + dz })) {
+      p.x += dx;
+      p.z += dz;
+    } else {
+      if (World.canWalkVisitor(world, { x: p.x + dx, z: p.z })) p.x += dx;
+      if (World.canWalkVisitor(world, { x: p.x, z: p.z + dz })) p.z += dz;
+    }
+  } else {
+    const scout = world.area === "scout", expedition = !scout && world.area !== "park";
+    p.x = clamp(p.x + dx, scout ? 12 : expedition ? -9 : 1, scout ? 31 : expedition ? 10 : 16);
+    p.z = clamp(p.z + dz, scout ? 7 : expedition ? -2.35 : -.8, scout ? 18 : expedition ? 13 : 14);
+  }
   angle = Math.atan2(dx,dz);
   return true;
 }
@@ -288,8 +352,13 @@ function tick(timestamp) {
       const events = World.advance(world);
       if (events.length) notice(events.join(" "));
       updateHud();
-      if (world.clock % 3 === 0 || events.length) persist();
+      pendingAutosave ||= world.clock - lastSaveClock >= 8 || events.length > 0;
     }
+  }
+  if (world && pendingAutosave && !moving && !drag) {
+    persist();
+    lastSaveClock = world.clock;
+    pendingAutosave = false;
   }
   if (sceneKey !== scene || sceneDirty) {
     renderer.setTerrain(geometry(scene, world));
@@ -297,40 +366,47 @@ function tick(timestamp) {
     sceneDirty = false;
     cameraDirty = true;
     lastEntities = -1;
-    lastWildlife = -1;
-    if (scene !== "cave" && scene !== "grove") renderer.setWildlife(new Float32Array());
+    lastWildlife = null;
   }
-  if ((scene === "cave" || scene === "grove") && (lastWildlife < 0 || gameTime - lastWildlife > .32)) {
-    renderer.setWildlife(expeditionWildlife(scene, gameTime));
-    lastWildlife = gameTime;
+  const exploringAnimalArea = scene === "cave" || scene === "grove";
+  const parkAnimals = world && !exploringAnimalArea && (world.admitted || world.stego.admitted);
+  const animalStage = herd => !herd.admitted ? 0 : herd.young ? 3 :
+    herd.care >= (herd === world ? 8 : 10) ? 2 : 1;
+  const wildlifeKey = parkAnimals ? [scene,animalStage(world),animalStage(world.stego)].join(":") : scene;
+  if (lastWildlife !== wildlifeKey) {
+    renderer.setWildlife(exploringAnimalArea ? expeditionWildlife(scene, 0) :
+      parkAnimals ? parkWildlife(scene,world,0) : new Float32Array());
+    lastWildlife = wildlifeKey;
     cameraDirty = true;
   }
-  const animate = world && (moving || (!explorer() && world.admitted) || lastEntities < 0);
-  if (lastEntities < 0 || stopped || (animate && gameTime - lastEntities > .085)) {
-    renderer.setEntities(movingGeometry(scene,world,gameTime,angle,moving));
+  const animate = world && (moving || (!exploringAnimalArea && world.visitors.length) || lastEntities < 0);
+  if (lastEntities < 0 || stopped || (animate && gameTime - lastEntities > .12)) {
+    renderer.setEntities(movingGeometry(scene,world,gameTime,angle,moving,visit));
     lastEntities = gameTime;
     cameraDirty = true;
   }
-  if (!cameraDirty) {
+  const wildlifeAnimation = !panel.open && (exploringAnimalArea || parkAnimals) && timestamp - lastDraw >= 88;
+  cameraDirty ||= moving || wildlifeAnimation;
+  if (!cameraDirty || (renderer.mobile && previousFrame && timestamp - lastDraw < 30)) {
     if (moving && previousFrame) updateObjective(previousFrame);
     return;
   }
   let follow = null;
-  if (explorer()) {
-    const p = position(), away = world.area !== "park";
-    follow = {
-      x: (p.x-(away?5.1:8.6))*(scene==="grove"?.69:1),
-      z: (p.z-(away?10.05:11.6))*(scene==="grove"?.70:1)
-    };
+  if (visit || explorer()) {
+    const p = position();
+    const origin = visit ? World.visitorEntry : scene === "scout" ? {x:13.6,z:11.4} :
+      exploringAnimalArea ? {x:5.1,z:10.05} : {x:8.6,z:11.6};
+    follow = { x: p.x-origin.x, z: p.z-origin.z };
   }
   const frame = getFrame(scene,Math.max(canvas.clientWidth,1),Math.max(canvas.clientHeight,1),orbit,pitch,zoom,follow);
   renderer.draw(frame, gameTime);
+  lastDraw = timestamp;
   previousFrame = frame;
   updateObjective(frame);
   cameraDirty = false;
 }
 function setZoom(next) {
-  const cave = getScene() === "cave";
+  const cave = ["cave","grove"].includes(getScene());
   zoom = clamp(next,cave?.74:.53,cave?1.27:1.75);
   cameraDirty = true;
 }
@@ -355,6 +431,7 @@ function setupControls() {
   });
   $("menu-open").addEventListener("click",showMenu);
   $("interact").addEventListener("click",interact);
+  $("guest-bag").addEventListener("click",() => openPanel("souvenirs"));
   $("book-open").addEventListener("click",() => openPanel("book"));
   $("build-open").addEventListener("click",() => openPanel("build"));
   $("panel-close").addEventListener("click",() => panel.close());
@@ -375,13 +452,19 @@ function setupControls() {
       button.addEventListener(type,event => touch.delete(event.pointerId));
     }
   }
+  game.addEventListener("selectstart",event => event.preventDefault());
+  game.addEventListener("contextmenu",event => event.preventDefault());
+  canvas.addEventListener("contextmenu",event => event.preventDefault());
+  canvas.addEventListener("dragstart",event => event.preventDefault());
   canvas.addEventListener("pointerdown",event => {
+    if (event.button !== 0 || drag) return;
+    event.preventDefault();
     canvas.setPointerCapture(event.pointerId);
     drag={id:event.pointerId,x:event.clientX,y:event.clientY};
   });
   canvas.addEventListener("pointermove",event => {
     if (drag?.id !== event.pointerId) return;
-    const cave = getScene() === "cave";
+    const cave = ["cave","grove"].includes(getScene());
     const turnLimit = cave ? .62 : 1.62;
     orbit = clamp(orbit-(event.clientX-drag.x)*.006,-turnLimit,turnLimit);
     pitch = clamp(pitch+(event.clientY-drag.y)*.005,cave?-.17:-.55,cave?.22:.65);
@@ -389,7 +472,7 @@ function setupControls() {
     drag.y=event.clientY;
     cameraDirty=true;
   });
-  for (const type of ["pointerup","pointercancel","lostpointercapture"]) canvas.addEventListener(type,() => drag=null);
+  for (const type of ["pointerup","pointercancel","lostpointercapture"]) canvas.addEventListener(type,event => { if (drag?.id === event.pointerId) drag=null; });
   canvas.addEventListener("wheel",event => {
     event.preventDefault();
     setZoom(zoom*Math.exp(event.deltaY*.001));

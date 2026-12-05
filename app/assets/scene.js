@@ -264,8 +264,19 @@ function person(m,p,angle,shirt,scale=1,ranger=false,stride=0){
  if(ranger)m.box(V(0,1.23,-.145),V(.26,.39,.17),rgb('4e5143'),2);
  m.transform=null;
 }
+function kiosk(m,x,z,souvenirs){
+ const color=rgb(souvenirs?'536e9a':'bb804d');
+ m.box(V(x,.67,z),V(2.35,.90,1.34),wood,2);
+ m.box(V(x,1.15,z),V(2.54,.12,1.48),rgb('ded0a1'));
+ for(const dx of [-1.04,1.04])for(const dz of [-.54,.54])
+  m.box(V(x+dx,1.65,z+dz),V(.11,1.15,.11),wood,2);
+ for(let i=0;i<8;i++)m.box(V(x-1.10+i*.315,2.25,z),V(.315,.12,1.65),i%2===0?color:cream,0,.0);
+ for(let i=0;i<4;i++)m.box(V(x-.69+i*.46,1.30,z+.32),V(.23,.18,.20),i%2?color:cream);
+}
 const presets={
- grove:{eye:V(5.5,4.7,14),target:V(-1.7,1.5,-5),fov:54,mist:rgb('a1af88'),sun:norm(V(-.50,.81,.41)),cavern:.25,title:'Farnwald'},
+ scout:{eye:V(19.2,8.1,18.9),target:V(15.7,.6,10.8),fov:54,mist:rgb('b4c6a9'),sun:norm(V(-.53,.81,.45)),cavern:0,title:'Waldrand'},
+ visitor:{eye:V(-25.8,6.1,15.2),target:V(-17.9,.65,10.45),fov:52,mist:rgb('b4c6a9'),sun:norm(V(-.53,.81,.45)),cavern:0,title:'Parkbesuch'},
+ grove:{eye:V(8.0,8.05,16.3),target:V(3.2,.9,6.9),fov:55,mist:rgb('a1af88'),sun:norm(V(-.50,.81,.41)),cavern:.25,title:'Farnwald'},
  expanded:{eye:V(27,16.9,27),target:V(6.6,.38,-1.7),fov:48,mist:rgb('b4c6a9'),sun:norm(V(-.53,.81,.45)),cavern:0,title:'Waldpark'},
  trail:{eye:V(13,7.7,18.5),target:V(9,1,6.6),fov:51,mist:rgb('b4c6a9'),sun:norm(V(-.53,.81,.45)),cavern:0,title:'Waldpfad'},
  park:{eye:V(17,12.5,20),target:V(-.5,.4,-1.7),fov:47,mist:rgb('b4c6a9'),sun:norm(V(-.53,.81,.45)),cavern:0,title:'Waldpark'},
@@ -293,7 +304,7 @@ function geometry(scene,world=null){
   if(damp||nearNest)return mix(rgb('554936'),rgb('817356'),patch);
   return mix(rgb(cave?'43593c':grove?'485e3c':'586b42'),rgb(cave?'6e7956':grove?'7e8d55':'899251'),patch);
  };
- const d=cave?.9:.65;
+ const d=(cave||grove)?.93:.76;
  const bounds=cave?[-27,27,-32,23]:[-32,32,-36,26];
  for(let z=bounds[2];z<bounds[3];z+=d)for(let x=bounds[0];x<bounds[1];x+=d){
   const pt=(a,b)=>V(a,height(a,b),b);
@@ -317,7 +328,7 @@ function geometry(scene,world=null){
  }
  for(let i=0;i<85;i++){
   const x=(r()-.5)*53,z=r()*39-33;
-  const clear=park?((x>-13&&x<14&&z>-7)||(b?.stegoFence&&x>13&&x<28&&z>-9&&z<10)): grove?(x>-8&&x<8&&z>-8): young?(z>-.95&&Math.abs(x)<8):(Math.abs(x+1)<11&&z>-16);
+  const clear=park?((x>-13&&x<14&&z>-7)||(b?.stegoFence&&x>13&&x<28&&z>-9&&z<10)): grove?(x>-12&&x<14&&z>-10): young?(z>-.95&&Math.abs(x)<8):(Math.abs(x+1)<11&&z>-16);
   if(clear||(!young&&bank(x,z)<1.20))continue;
   tree(m,x,z,height(x,z),2.1+r()*(cave?3.5:4.5),i*29+23);
  }
@@ -334,6 +345,10 @@ function geometry(scene,world=null){
   if(!b||b.gate){
   path(m,[V(-22,.27,12),V(-12,.27,8.0),V(-6,.27,7.3),V(2,.27,7.55),V(8.5,.27,7.75),V(15,.27,10),V(23,.27,12.5)],2.3,wood,true);
   pavilion(m,-6.8,7.10);
+  for(const z of [10.08,12.5])m.box(V(-19.1,1.38,z),V(.20,2.75,.20),wood,2);
+  m.box(V(-19.1,2.68,11.29),V(.21,.32,2.64),rgb('ae8758'),2);
+  if(b?.snack)kiosk(m,-12,6.45,false);
+  if(b?.souvenir)kiosk(m,2,9.12,true);
   const trailEdges=[V(-12,0,9.24),V(-6,0,8.52),V(2,0,8.78),V(8.5,0,8.96),V(15,0,11.23)];
   for(let i=1;i<trailEdges.length;i++){
    const a=trailEdges[i-1],b=trailEdges[i],span=Math.ceil(Math.hypot(...sub(b,a))/1.55);
@@ -382,6 +397,17 @@ function geometry(scene,world=null){
    tree(m,x,z,height(x,z),4.4+i%3*.34,381+i*373);
    m.ell(add(point(x,z+.72),V(0,.27,0)),V(.75,.49,.59),stone,2,10,7,.14);
   }
+  if(world?.area==="scout"){
+   const [fern,track,entrance]=DinoWorld.fernTrail;
+   for(let i=0;i<6;i++)plant(m,fern.x+i*.15,height(fern.x,fern.z),fern.z+(i%2)*.19,.55+i*.04,311+i*131,true);
+   for(let i=0;i<5;i++){
+    const x=track.x+(i%2)*.31,z=track.z+i*.28-.56;
+    m.ell(V(x,height(x,z)+.034,z),V(.17,.028,.24),rgb('57452c'),0,8,5);
+   }
+   for(const [x,z,r] of [[entrance.x-1.2,entrance.z-.8,1.2],[entrance.x+1.1,entrance.z-.7,1.1],
+                         [entrance.x+.1,entrance.z-1.35,1.05]])
+    m.ell(add(point(x,z),V(0,.71,0)),V(r,1.45,r*.69),stone,2,10,7,.14);
+  }
   if(world){
    for(let i=0;i<19;i++){
     const a=i/19*tau;
@@ -403,7 +429,7 @@ function geometry(scene,world=null){
  }else if(grove){
   for(let i=0;i<38;i++){
    const x=(r()-.5)*43,z=-5-r()*17;
-   if(z<-12||Math.abs(x)>7)
+   if(z<-12||Math.abs(x)>13)
     m.ell(add(point(x,z),V(0,r()*1.8,0)),V(.6+r()*3,.7+r()*3,.6+r()*2),rgb('69735e'),2,10,7,.18);
   }
   for(let i=0;i<56;i++){
@@ -456,45 +482,74 @@ function geometry(scene,world=null){
 function getFrame(scene,width,height,orbit=0,pitch=0,zoom=1,follow=null){
  const s=presets[scene],d=sub(s.eye,s.target);
  const target=follow ? add(s.target,V(follow.x,0,follow.z)) : s.target;
- const az=Math.atan2(d[0],d[2])+orbit,el=clamp(Math.atan2(d[1],Math.hypot(d[0],d[2]))+pitch,scene==='cave'?.41:.10,scene==='cave'?.81:.96);
+ const az=Math.atan2(d[0],d[2])+orbit,el=clamp(Math.atan2(d[1],Math.hypot(d[0],d[2]))+pitch,s.cavern>0?.41:.10,s.cavern>0?.81:.96);
  const distance=Math.hypot(...d)*zoom*Math.max(1,Math.sqrt(.98/(width/height)));
  const eye=add(target,mul(V(Math.sin(az)*Math.cos(el),Math.sin(el),Math.cos(az)*Math.cos(el)),distance));
- const sunAt=scene==='cave'?V(-2,0,-4):scene==='expanded'?V(7,.2,-1):V(0,.2,-1);
+ const sunAt=scene==='cave'?V(-2,0,-4):scene==='expanded'||scene==='visitor'?V(5,.2,0):V(0,.2,-1);
  const light=matMul(ortho(scene==='young'?17:scene==='expanded'?34:29,scene==='young'?17:27,1,86),look(add(sunAt,mul(s.sun,40)),sunAt));
  return {eye,proj:matMul(lens(width/height,s.fov),look(eye,target)),light,sun:s.sun,mist:s.mist,cavern:s.cavern};
 }
 
 const guestPaint=['8c7855','7c9a9d','b07a60','afa486','997454','8f997b','b77f70','a88d60','7c8a9d','9e7756'];
-const pathNodes=[[-20,11.2],[-12,8.0],[-6,7.3],[2,7.55],[8.5,7.75],[15,10.0],[23,12.5]];
-const stegoPath=[...pathNodes.slice(0,5),[14,7.45],[21,7.55],[23,12.5]];
-function movingGeometry(scene,world,time,rangerAngle,moving){
- const m=new Mesh();
- if(!world)return new Float32Array();
- const cave=scene==='cave',grove=scene==='grove';
- const water=!grove&&(cave||world.buildings.water);
- const point=(x,z)=>V(x,groundHeight(scene,x,z,water),z);
- const explorer=DinoWorld.exploring(world);
- if(explorer){
-  const ranger=cave||grove?world.caveRanger:world.ranger;
-  const bob=moving?Math.abs(Math.sin(time*8))*.048:0;
-  person(m,add(point(ranger.x,ranger.z),V(0,bob,0)),rangerAngle,'a48548',1,true,moving?time*8:0);
+const crowdModels = new Map();
+function crowdPerson(mesh,position,heading,color,scale,phase){
+ const pose=Math.round(Math.sin(phase));
+ const key=color+":"+pose;
+ let model=crowdModels.get(key);
+ if(!model){
+  const local=new Mesh(), skin=rgb('bb916c'), cloth=rgb(color);
+  local.ell(V(0,1.62,0),V(.11,.14,.12),skin,0,6,4);
+  local.box(V(0,1.21,0),V(.36,.44,.22),cloth);
+  for(const side of [-1,1]){
+   local.box(V(side*.104,.48,side*pose*.085),V(.15,.80,.17),rgb('414d58'));
+   local.box(V(side*.224,1.16,-side*pose*.06),V(.104,.42,.12),cloth);
+  }
+  model=new Float32Array(local.data);
+  crowdModels.set(key,model);
  }
+ const c=Math.cos(heading),s=Math.sin(heading);
+ for(let i=0;i<model.length;i+=10){
+  const x=model[i],z=model[i+2],nx=model[i+3],nz=model[i+5];
+  mesh.data.push((x*c+z*s)*scale+position[0], model[i+1]*scale+position[1],
+   (-x*s+z*c)*scale+position[2], nx*c+nz*s,model[i+4],-nx*s+nz*c,
+   model[i+6],model[i+7],model[i+8],model[i+9]);
+ }
+}
+
+function parkWildlife(scene,world,time){
+ const m=new Mesh();
+ const point=(x,z)=>V(x,groundHeight(scene,x,z,world.buildings.water),z);
  const grazing=.19+.12*Math.sin(time*.85);
- if(!cave&&!grove&&world.stego.admitted){
+ if(world.stego.admitted){
   stegosaurus(m,point(19.2,.95),.11,.96,time);
   stegosaurus(m,point(24.1,-.8),-2.43,.85,time+1.2);
   if(world.stego.young)stegosaurus(m,point(21.3,1.4),.15,.48,time+1.6);
   else if(world.stego.care>=10)for(let i=0;i<3;i++)m.ell(add(point(18.5+i*.20,-4.2),V(0,.13,0)),V(.12,.15,.11),rgb('e2d4a9'),0,10,7);
  }
- if(!cave&&!grove&&world.admitted){
+ if(world.admitted){
   dinosaur(m,point(-2.2,1.8),.16,1.13,'887b61',grazing);
   dinosaur(m,point(6.9,-1.7),-2.84,.93,'7e7861',.61-grazing*.30);
   if(world.young)dinosaur(m,point(1.43,2.40),-.04,.55,'a28a62',grazing);
   else if(world.care>=8)for(let i=0;i<3;i++)m.ell(add(point(-4.3+i*.22,-3.6),V(0,.15,0)),V(.13,.16,.11),rgb('f0d7a1'),0,10,7);
  }
+ return new Float32Array(m.data);
+}
+
+function movingGeometry(scene,world,time,rangerAngle,moving,visit=null){
+ const m=new Mesh();
+ if(!world)return new Float32Array();
+ const cave=scene==='cave',grove=scene==='grove';
+ const water=!grove&&(cave||world.buildings.water);
+ if(visit || DinoWorld.exploring(world)){
+  const ranger=visit ? visit.position : cave||grove ? world.caveRanger : world.ranger;
+  const bob=moving?Math.abs(Math.sin(time*8))*.048:0;
+  const ground=groundHeight(scene,ranger.x,ranger.z,water);
+  const height=visit?Math.max(.32,ground):ground;
+  person(m,V(ranger.x,height+bob,ranger.z),rangerAngle,visit?'b86b51':'a48548',1,!visit,moving?time*8:0);
+ }
  if(cave||grove)return new Float32Array(m.data);
  for(const v of world.visitors){
-  const route=v.stego?stegoPath:pathNodes;
+  const route=v.stego?DinoWorld.stegoRoute:DinoWorld.visitorRoute;
   const age=Math.max(0,time-v.entered),progress=v.stego?
    (age<16?age*.36:age<19?5.76:5.76+(age-19)*.213):
    (age<8?age*.35:age<10?2.8:2.8+(age-10)*.215);
@@ -503,7 +558,7 @@ function movingGeometry(scene,world,time,rangerAngle,moving){
   const xyz=V(a[0]+(b[0]-a[0])*t,.32,a[1]+(b[1]-a[1])*t+lane);
   const waiting=v.stego?age>=16&&age<19:age>=8&&age<10;
   const heading=waiting?Math.PI:Math.atan2(b[0]-a[0],b[1]-a[1]);
-  person(m,xyz,heading,guestPaint[v.id%guestPaint.length],v.id%4===2?.72:1,false,waiting?0:age*8);
+  crowdPerson(m,xyz,heading,guestPaint[v.id%guestPaint.length],v.id%4===2?.72:1,waiting?0:age*8);
  }
  return new Float32Array(m.data);
 }
