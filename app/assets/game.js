@@ -21,7 +21,8 @@ const keyMap = { ArrowUp:"up", w:"up", ArrowDown:"down", s:"down", ArrowLeft:"le
 let slots, world, renderer, gameTime = 0, accumulator = 0, last = 0, lastEntities = -1;
 let orbit = 0, pitch = 0, zoom = 1, angle = 3.14, drag, toastTimer;
 let sceneDirty = true, sceneKey = "", cameraDirty = true, panelMode = "", near = false, recovering = false;
-let contextLost = false, previousFrame = null, wasMoving = false, lastWildlife = -1;
+let contextLost = false, previousFrame = null, wasMoving = false, lastWildlife = null;
+let visit = null, pendingAutosave = false, lastSaveClock = 0, lastDraw = 0, planChoice = null;
 
 function loadSlots() {
   try {
@@ -55,7 +56,18 @@ function renderMenu() {
     summary.textContent = slot.admitted ? (World.countDinos(slot) + " Dinos") : slot.notes === World.observations.length ? "Parkbau" : "Erkundung";
     button.append(name, summary);
     button.addEventListener("click", () => selectWorld(slot));
-    list.append(button);
+    const row = document.createElement("div");
+    row.className = "world-row";
+    row.append(button);
+    if (slot.buildings.gate) {
+      const guest = document.createElement("button");
+      guest.type = "button";
+      guest.textContent = "Besuchen";
+      guest.setAttribute("aria-label", slot.name + " besuchen");
+      guest.addEventListener("click", () => selectWorld(slot, true));
+      row.append(guest);
+    }
+    list.append(row);
   }
   $("world-name").placeholder = slots.worlds.length ? "Weitere Welt" : "z. B. Farnwald";
 }
@@ -69,8 +81,11 @@ function resetCamera() {
   sceneDirty = cameraDirty = true;
   lastEntities = -1;
 }
-function selectWorld(slot) {
+function selectWorld(slot, asVisitor = false) {
   world = slot;
+  visit = asVisitor ? { position: { ...World.visitorEntry }, wallet: 20 } : null;
+  pendingAutosave = false;
+  lastSaveClock = world.clock;
   slots.last = world.id;
   persist();
   gameTime = world.clock;
@@ -85,6 +100,8 @@ function showMenu() {
   if (!persist()) return;
   if (panel.open) panel.close();
   world = null;
+  visit = null;
+  pendingAutosave = false;
   game.hidden = true;
   $("menu").hidden = false;
   $("notice").hidden = true;
@@ -94,26 +111,33 @@ function showMenu() {
   renderMenu();
 }
 function explorer() {
-  return world && World.exploring(world);
+  return world && !visit && World.exploring(world);
 }
 function getScene() {
   if (!world) return "park";
+  if (visit) return "visitor";
+  if (world.area === "approach") return "trail";
   if (world.area !== "park") return world.area;
   return explorer() ? "trail" : world.buildings.stegoFence ? "expanded" : "park";
 }
 function position() {
-  return world.area === "park" ? world.ranger : world.caveRanger;
+  if (visit) return visit.position;
+  return world.area === "park" || world.area === "approach" ? world.ranger : world.caveRanger;
 }
 function updateHud() {
   if (!world) return;
   $("area").textContent = presets[getScene()].title;
-  $("cash").textContent = world.cash + " €";
+  $("cash").textContent = visit ? visit.wallet + " € Spielgeld" : world.cash + " €";
+  $("cash").setAttribute("aria-label", visit ? "Besucherguthaben" : "Parkkasse");
   $("guest-count").textContent = world.visitors.length + " Besucher";
   $("dino-count").textContent = World.countDinos(world) + " Dinos";
-  $("movement").hidden = !explorer();
-  $("build-open").hidden = Boolean(explorer());
-  $("build-open").textContent = world.buildings.gate ? "Park verwalten" : "Park bauen";
-  const target = World.objective(world);
+  $("movement").hidden = !visit && !explorer();
+  $("build-open").hidden = visit ? world.area !== "park" : Boolean(explorer());
+  $("book-open").hidden = Boolean(visit);
+  $("guest-bag").hidden = !visit;
+  $("menu-open").textContent = visit ? "Besuch beenden" : "Welten";
+  $("build-open").textContent = visit ? "Park gestalten" : world.buildings.gate ? "Park verwalten" : "Park bauen";
+  const target = visit ? null : World.objective(world);
   $("objective").hidden = !target;
   if (target) {
     $("objective-title").textContent = target.description;
@@ -121,6 +145,13 @@ function updateHud() {
   }
 }
 function updateObjective(frame) {
+  if (visit) {
+    const shop = World.guestShop(world, visit.position);
+    $("interact").hidden = !shop;
+    if (shop) $("interact").textContent = World.shops[shop].name;
+    $("marker").hidden = true;
+    return;
+  }
   const target = world && World.objective(world);
   if (!target) {
     $("marker").hidden = $("interact").hidden = true;
@@ -129,7 +160,7 @@ function updateObjective(frame) {
   const pos = position(), distance = World.between(pos, target);
   near = World.canInteract(pos, target);
   $("interact").hidden = !near;
-  $("distance").textContent = near ? "In Reichweite" : Math.ceil(distance) + " m";
+  $("distance").textContent = near ? "In Reichweite" : target.search && distance > 5 ? "Suchbereich" : Math.ceil(distance) + " m";
   const f = orientation();
   const heading = Math.atan2((target.x-pos.x)*f.right[0]+(target.z-pos.z)*f.right[1],
     (target.x-pos.x)*f.front[0]+(target.z-pos.z)*f.front[1]);
@@ -141,7 +172,7 @@ function updateObjective(frame) {
   const x = (m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12]) / w;
   const y = (m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13]) / w;
   const marker = $("marker");
-  marker.hidden = w <= 0 || Math.abs(x) > .94 || Math.abs(y) > .90;
+  marker.hidden = (target.search && distance > 5) || w <= 0 || Math.abs(x) > .94 || Math.abs(y) > .90;
   marker.style.left = (50 + 50 * x) + "%";
   marker.style.top = (50 - 50 * y) + "%";
 }
@@ -155,6 +186,11 @@ function notice(text) {
 }
 function interact() {
   if (!world || panel.open) return;
+  if (visit) {
+    const key = World.guestShop(world, visit.position);
+    if (key) openPanel(key);
+    return;
+  }
   const old = world.area;
   const message = World.interact(world);
   if (!message) return;
@@ -183,39 +219,233 @@ function panelText(container, text) {
   paragraph.textContent = text;
   container.append(paragraph);
 }
+function beginPlacement(key) {
+  const shape = World.habitatKeys.includes(key) ? {width:16,depth:12} : {};
+  const old=World.placement(world,key);
+  planChoice={key,site:old?{...old}:null,shape:old?.width?{width:old.width,depth:old.depth}:shape};
+  panelMode="layout";
+  renderPanel();
+  panel.scrollTop=0;
+}
+
+function renderParkPlan(container) {
+  const {key}=planChoice, bounds=World.planBounds;
+  const item=World.buildings[key]??World.decor[key];
+  $("panel-title").textContent=item.title;
+  panelText(container,World.habitatKeys.includes(key) ?
+    "Tippe auf die Wiese. Du kannst Breite und Tiefe des Geheges wählen." :
+    "Tippe auf einen freien Platz neben dem Besucherweg.");
+  const map=document.createElement("canvas");
+  map.className="park-plan";
+  map.width=600;
+  map.height=400;
+  map.tabIndex=0;
+  map.setAttribute("aria-label","Parkplan, Standort mit Tippen oder Pfeiltasten wählen");
+  container.append(map);
+  const ctx=map.getContext("2d");
+  const x=value=>(value-bounds.left)/(bounds.right-bounds.left)*map.width;
+  const z=value=>(value-bounds.top)/(bounds.bottom-bounds.top)*map.height;
+  const drawRect=(site,fill,line)=>{
+    const w=site.width??2.6,d=site.depth??1.8;
+    const px=x(site.x-w/2),pz=z(site.z-d/2),pw=x(site.x+w/2)-px,pd=z(site.z+d/2)-pz;
+    ctx.fillStyle=fill;ctx.fillRect(px,pz,pw,pd);
+    ctx.strokeStyle=line;ctx.lineWidth=2;ctx.strokeRect(px,pz,pw,pd);
+  };
+  const path=(nodes,color,width)=>{
+    ctx.beginPath();
+    for(const [i,p] of nodes.entries())i?ctx.lineTo(x(p[0]),z(p[1])):ctx.moveTo(x(p[0]),z(p[1]));
+    ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineJoin="round";ctx.lineCap="round";ctx.stroke();
+  };
+  const label=(title,p,color="#fff4d1")=>{
+    ctx.font="bold 14px system-ui";
+    ctx.textAlign="center";
+    ctx.fillStyle=color;
+    ctx.fillText(title,x(p.x),z(p.z));
+  };
+  const redraw=()=>{
+    ctx.fillStyle="#446746";ctx.fillRect(0,0,map.width,map.height);
+    ctx.fillStyle="#334d3c";ctx.fillRect(0,z(5.5),map.width,map.height-z(5.5));
+    ctx.strokeStyle="#65826b";ctx.lineWidth=1;ctx.beginPath();
+    for(let i=bounds.left;i<=bounds.right;i+=2){ctx.moveTo(x(i),0);ctx.lineTo(x(i),map.height);}
+    for(let i=bounds.top;i<=bounds.bottom;i+=2){ctx.moveTo(0,z(i));ctx.lineTo(map.width,z(i));}
+    ctx.stroke();
+    path(World.visitorRoute,"#b39065",17);
+    for(const kind of World.habitatKeys){
+      const site=World.placement(world,kind);
+      if(!site)continue;
+      const link=World.habitatConnector(world,kind);
+      path([[link.junction.x,link.junction.z],[link.edge.x,link.edge.z]],"#b39065",12);
+      if(kind!==key){
+        drawRect(site,kind==="fence"?"#638f76":"#87734c","#d7ddac");
+        label(kind==="fence"?"Triceratops":"Stegosaurus",site);
+      }
+    }
+    for(const [kind,title] of [["snack","Imbiss"],["souvenir","Souvenirs"],["deck","Aussicht"]]){
+      const site=World.placement(world,kind);
+      if(site && kind!==key){
+        drawRect(site,"#b98553","#f4db9d");
+        label(title,{x:site.x,z:site.z+2.35});
+      }
+    }
+    for(const item of world.decorations)drawRect({...item,width:1.55,depth:1.2},"#789b59","#d1dca6");
+    const cave=World.sites[2];
+    drawRect({...cave,width:4,depth:4},"#57635b","#abb9ab");
+    label("Höhle",{x:cave.x,z:cave.z-2.7});
+    label("Eingang",{x:World.visitorEntry.x,z:World.visitorEntry.z+2.7});
+    if(planChoice.site){
+      const invalid=World.placementError(world,key,planChoice.site);
+      drawRect(planChoice.site,invalid?"#9e4946bb":"#e7c772aa",invalid?"#ffb0a7":"#ffe39a");
+    }
+  };
+  const dimensions=document.createElement("div");
+  dimensions.className="plan-dimensions";
+  container.append(dimensions);
+  const status=document.createElement("p");
+  status.className="panel-info";
+  status.setAttribute("aria-live","polite");
+  container.append(status);
+  const confirm=document.createElement("button");
+  confirm.type="button";
+  confirm.className="primary";
+  confirm.textContent=World.placement(world,key)?"Hierhin verschieben":"Hier bauen · "+item.cost+" €";
+  const back=document.createElement("button");
+  back.type="button";
+  back.textContent="Zurück";
+  const actions=document.createElement("div");
+  actions.className="plan-dimensions";
+  actions.append(confirm,back);
+  container.append(actions);
+  const refresh=()=>{
+    const error=World.placementError(world,key,planChoice.site);
+    status.textContent=error || "Dieser Bauplatz ist frei.";
+    confirm.disabled=Boolean(error)||!World.canBuild(world,key);
+    redraw();
+  };
+  const point=(px,pz)=>{
+    planChoice.site={x:Math.round(px*2)/2,z:Math.round(pz*2)/2,...planChoice.shape};
+    refresh();
+  };
+  map.addEventListener("click",event=>{
+    const rect=map.getBoundingClientRect();
+    point(bounds.left+(event.clientX-rect.left)/rect.width*(bounds.right-bounds.left),
+      bounds.top+(event.clientY-rect.top)/rect.height*(bounds.bottom-bounds.top));
+  });
+  map.addEventListener("keydown",event=>{
+    const direction={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[event.key];
+    if(!direction)return;
+    event.preventDefault();
+    const current=planChoice.site??{x:-7,z:-7};
+    point(current.x+direction[0],current.z+direction[1]);
+  });
+  if(World.habitatKeys.includes(key)){
+    for(const [axis,title,min,max] of [["width","Breite",12,24],["depth","Tiefe",10,20]]){
+      const group=document.createElement("div");
+      const size=document.createElement("strong");
+      const showSize=()=>size.textContent=title+" "+planChoice.shape[axis]+" m";
+      for(const delta of [-2,2]){
+        const button=document.createElement("button");
+        button.type="button";
+        button.textContent=delta<0?"−":"+";
+        button.setAttribute("aria-label",title+(delta<0?" verringern":" erhöhen"));
+        button.addEventListener("click",()=>{
+          planChoice.shape[axis]=clamp(Math.round(planChoice.shape[axis]+delta),min,max);
+          if(planChoice.site)planChoice.site[axis]=planChoice.shape[axis];
+          showSize();
+          refresh();
+        });
+        if(delta>0)group.append(size);
+        group.append(button);
+      }
+      showSize();
+      dimensions.append(group);
+    }
+  }
+  back.addEventListener("click",()=>{panelMode="build";renderPanel();});
+  confirm.addEventListener("click",()=>{
+    if(!World.build(world,key,planChoice.site))return;
+    panelMode="build";
+    sceneDirty=true;
+    changed("Bauplatz übernommen.");
+  });
+  refresh();
+}
+
 function renderPanel() {
   if (!world || !panelMode) return;
   const target = $("panel-content");
   target.replaceChildren();
+  if (visit) {
+    const shop = World.shops[panelMode];
+    $("panel-title").textContent = shop?.name ?? "Mitbringsel";
+    if (!shop) {
+      const items = Object.entries(world.souvenirs);
+      if (!items.length) panelText(target, "Hier landen deine Einkäufe vom Souvenirstand.");
+      for (const [name, count] of items) panelText(target, count + " × " + name);
+      return;
+    }
+    panelText(target, visit.wallet + " € Spielgeld");
+    shop.items.forEach((item, index) => {
+      panelRow(target, item.name, item.price + " € Spielgeld", visit.wallet >= item.price, () => {
+        const name = World.guestPurchase(world, visit, panelMode, index);
+        if (name) changed(name + " gekauft.");
+      });
+    });
+    return;
+  }
+  if (panelMode === "layout") {
+    renderParkPlan(target);
+    return;
+  }
+  if (panelMode === "goals") {
+    $("panel-title").textContent = "Parkziele";
+    for (const goal of World.parkGoals) {
+      const completed=Boolean(world.rewards[goal.id]);
+      panelRow(target,goal.text,completed ? "Abgeschlossen" : "Belohnung "+goal.reward+" €",
+        !completed && goal.done(world),()=>{
+          if(World.claimGoal(world,goal.id))changed("Parkziel geschafft. +"+goal.reward+" €");
+        });
+    }
+    const back=document.createElement("button");
+    back.type="button";
+    back.textContent="Zurück";
+    back.addEventListener("click",()=>{panelMode="build";renderPanel();});
+    target.append(back);
+    return;
+  }
   if (panelMode === "book") {
     $("panel-title").textContent = "Feldbuch";
     panelText(target, "Triceratops · " + world.notes + " von " + World.observations.length + " Beobachtungen");
     World.observations.forEach((note, i) => panelText(target, i < world.notes ? note.title + " · " + note.note : "○ " + note.title));
-    if (world.buildings.gate) {
+    if (world.buildings.gate || world.stego.trail > 0) {
       panelText(target, "Stegosaurus · " + world.stego.notes + " von " + World.stegoNotes.length + " Beobachtungen");
       World.stegoNotes.forEach((note, i) => panelText(target, i < world.stego.notes ? note.title + " · " + note.note : "○ " + note.title));
     }
     return;
   }
   $("panel-title").textContent = world.buildings.gate ? "Park verwalten" : "Park bauen";
-  panelText(target, "Kasse " + world.cash + " € · Eintritt " + world.income + " €");
-  if (world.buildings.gate && world.stego.notes < World.stegoNotes.length) {
-    panelRow(target, "Expedition zum Farnwald", "Eine neue Spur führt ins Tal der Stegosaurier", true, () => {
+  panelText(target, "Kasse " + world.cash + " € · Eintritt " + world.income + " € · Stände " + world.shopIncome + " €");
+  if (world.notes === World.observations.length) {
+    panelRow(target, "Zurück zur Triceratops-Höhle", "Betritt die Höhle durch den bekannten Eingang", true, () => {
       if (!World.expedition(world)) return;
       panel.close();
       resetCamera();
-      changed("Folge den Hinweisen im Farnwald und beobachte die Stegosaurier.");
+      changed("Gehe zum bekannten Höhleneingang.");
     });
   }
-  for (const [key, building] of Object.entries(World.buildings)) {
-    if (!World.unlocked(world, key)) continue;
-    const built = world.buildings[key];
-    panelRow(target, building.icon + " " + building.title, built ? "Fertig" : building.text + " · " + building.cost + " €",
-      !built && world.cash >= building.cost, () => {
-        if (!World.build(world,key)) return;
-        sceneDirty = true;
-        changed(building.title + " · fertig");
-      });
+  if(world.buildings.gate)panelRow(target,"Parkziele","Belohnungen für euren Parkausbau",true,()=>{
+    panelMode="goals";
+    renderPanel();
+  });
+  for (const [key, building] of Object.entries({...World.buildings,...World.decor})) {
+    if (!World.unlocked(world,key) && !(world.buildings.gate && Object.hasOwn(World.decor,key))) continue;
+    const built = world.buildings[key], placeable=Object.hasOwn(World.fixedSites,key)||Object.hasOwn(World.decor,key);
+    const detail=built ? placeable ? "Standort oder Größe ändern" : "Fertig" : building.text+" · "+building.cost+" €";
+    panelRow(target, building.icon + " " + building.title, detail, World.canBuild(world,key), () => {
+      if(placeable){beginPlacement(key);return;}
+      if (!World.build(world,key)) return;
+      sceneDirty = true;
+      changed(building.title + " · fertig");
+    });
   }
   renderHerd(target, world, "Triceratops", false);
   if (world.stego.notes === World.stegoNotes.length) renderHerd(target, world.stego, "Stegosaurus", true);
@@ -226,7 +456,7 @@ function renderHerd(target, herd, species, stegosaurus) {
     panelRow(target, species + " aufnehmen", ready ? "Zwei ausgewachsene Tiere ziehen ein" :
       "Benötigt Gehege, Wasser, Futter und Rückzugsort", ready, () => {
         if (!World.admit(world, stegosaurus)) return;
-        lastEntities = -1;
+        lastWildlife = null;
         panel.close();
         changed(species + "-Paar eingezogen.");
       });
@@ -258,16 +488,27 @@ function orientation() {
   return { front: [-Math.sin(base + orbit), -Math.cos(base + orbit)], right: [Math.cos(base + orbit), -Math.sin(base + orbit)] };
 }
 function move(seconds) {
-  if (!explorer() || panel.open) return false;
+  if ((!visit && !explorer()) || panel.open) return false;
   const directions = new Set([...pressed, ...touch.values()]);
   const x = Number(directions.has("right")) - Number(directions.has("left"));
   const z = Number(directions.has("up")) - Number(directions.has("down"));
   if (!x && !z) return false;
-  const { front, right } = orientation(), speed = 5.0 * seconds / Math.hypot(x,z);
+  const { front, right } = orientation(), speed = (visit ? 4.7 : 5.0) * seconds / Math.hypot(x,z);
   const dx = (front[0]*z+right[0]*x)*speed, dz = (front[1]*z+right[1]*x)*speed;
-  const p = position(), expedition = world.area !== "park";
-  p.x = clamp(p.x + dx, expedition ? -9 : 1, expedition ? 10 : 16);
-  p.z = clamp(p.z + dz, expedition ? -2.35 : -.8, expedition ? 13 : 14);
+  const p = position();
+  if (visit) {
+    if (World.canWalkVisitor(world, { x: p.x + dx, z: p.z + dz })) {
+      p.x += dx;
+      p.z += dz;
+    } else {
+      if (World.canWalkVisitor(world, { x: p.x + dx, z: p.z })) p.x += dx;
+      if (World.canWalkVisitor(world, { x: p.x, z: p.z + dz })) p.z += dz;
+    }
+  } else {
+    const expedition = world.area === "cave" || world.area === "grove";
+    p.x = clamp(p.x + dx, expedition ? -9 : 1, expedition ? 10 : 16);
+    p.z = clamp(p.z + dz, expedition ? -2.35 : -.8, expedition ? 13 : 14);
+  }
   angle = Math.atan2(dx,dz);
   return true;
 }
@@ -288,8 +529,13 @@ function tick(timestamp) {
       const events = World.advance(world);
       if (events.length) notice(events.join(" "));
       updateHud();
-      if (world.clock % 3 === 0 || events.length) persist();
+      pendingAutosave ||= world.clock - lastSaveClock >= 8 || events.length > 0;
     }
+  }
+  if (world && pendingAutosave && !moving && !drag) {
+    persist();
+    lastSaveClock = world.clock;
+    pendingAutosave = false;
   }
   if (sceneKey !== scene || sceneDirty) {
     renderer.setTerrain(geometry(scene, world));
@@ -297,40 +543,46 @@ function tick(timestamp) {
     sceneDirty = false;
     cameraDirty = true;
     lastEntities = -1;
-    lastWildlife = -1;
-    if (scene !== "cave" && scene !== "grove") renderer.setWildlife(new Float32Array());
+    lastWildlife = null;
   }
-  if ((scene === "cave" || scene === "grove") && (lastWildlife < 0 || gameTime - lastWildlife > .32)) {
-    renderer.setWildlife(expeditionWildlife(scene, gameTime));
-    lastWildlife = gameTime;
+  const exploringAnimalArea = scene === "cave" || scene === "grove";
+  const parkAnimals = world && !exploringAnimalArea && (world.admitted || world.stego.admitted);
+  const animalStage = herd => !herd.admitted ? 0 : herd.young ? 3 :
+    herd.care >= (herd === world ? 8 : 10) ? 2 : 1;
+  const wildlifeKey = parkAnimals ? [scene,animalStage(world),animalStage(world.stego)].join(":") : scene;
+  if (lastWildlife !== wildlifeKey) {
+    renderer.setWildlife(exploringAnimalArea ? expeditionWildlife(scene, 0) :
+      parkAnimals ? parkWildlife(scene,world,0) : new Float32Array());
+    lastWildlife = wildlifeKey;
     cameraDirty = true;
   }
-  const animate = world && (moving || (!explorer() && world.admitted) || lastEntities < 0);
-  if (lastEntities < 0 || stopped || (animate && gameTime - lastEntities > .085)) {
-    renderer.setEntities(movingGeometry(scene,world,gameTime,angle,moving));
+  const animate = world && (moving || (!exploringAnimalArea && world.visitors.length) || lastEntities < 0);
+  if (lastEntities < 0 || stopped || (animate && gameTime - lastEntities > .12)) {
+    renderer.setEntities(movingGeometry(scene,world,gameTime,angle,moving,visit));
     lastEntities = gameTime;
     cameraDirty = true;
   }
-  if (!cameraDirty) {
+  const wildlifeAnimation = !panel.open && (exploringAnimalArea || parkAnimals) && timestamp - lastDraw >= 88;
+  cameraDirty ||= moving || wildlifeAnimation;
+  if (!cameraDirty || (renderer.mobile && previousFrame && timestamp - lastDraw < 30)) {
     if (moving && previousFrame) updateObjective(previousFrame);
     return;
   }
   let follow = null;
-  if (explorer()) {
-    const p = position(), away = world.area !== "park";
-    follow = {
-      x: (p.x-(away?5.1:8.6))*(scene==="grove"?.69:1),
-      z: (p.z-(away?10.05:11.6))*(scene==="grove"?.70:1)
-    };
+  if (visit || explorer()) {
+    const p = position();
+    const origin = visit ? World.visitorEntry : exploringAnimalArea ? {x:5.1,z:10.05} : {x:8.6,z:11.6};
+    follow = { x: p.x-origin.x, z: p.z-origin.z };
   }
   const frame = getFrame(scene,Math.max(canvas.clientWidth,1),Math.max(canvas.clientHeight,1),orbit,pitch,zoom,follow);
   renderer.draw(frame, gameTime);
+  lastDraw = timestamp;
   previousFrame = frame;
   updateObjective(frame);
   cameraDirty = false;
 }
 function setZoom(next) {
-  const cave = getScene() === "cave";
+  const cave = ["cave","grove"].includes(getScene());
   zoom = clamp(next,cave?.74:.53,cave?1.27:1.75);
   cameraDirty = true;
 }
@@ -355,10 +607,18 @@ function setupControls() {
   });
   $("menu-open").addEventListener("click",showMenu);
   $("interact").addEventListener("click",interact);
+  $("guest-bag").addEventListener("click",() => openPanel("souvenirs"));
   $("book-open").addEventListener("click",() => openPanel("book"));
-  $("build-open").addEventListener("click",() => openPanel("build"));
+  $("build-open").addEventListener("click",() => {
+    if(visit){
+      visit=null;
+      resetCamera();
+      updateHud();
+    }
+    openPanel("build");
+  });
   $("panel-close").addEventListener("click",() => panel.close());
-  panel.addEventListener("close",() => { panelMode = ""; });
+  panel.addEventListener("close",() => { panelMode = ""; planChoice = null; });
   $("zoom-in").addEventListener("click",() => setZoom(zoom*.82));
   $("zoom-out").addEventListener("click",() => setZoom(zoom*1.22));
   if (location.hostname === "play.meidinoworld.app") {
@@ -375,13 +635,19 @@ function setupControls() {
       button.addEventListener(type,event => touch.delete(event.pointerId));
     }
   }
+  game.addEventListener("selectstart",event => event.preventDefault());
+  game.addEventListener("contextmenu",event => event.preventDefault());
+  canvas.addEventListener("contextmenu",event => event.preventDefault());
+  canvas.addEventListener("dragstart",event => event.preventDefault());
   canvas.addEventListener("pointerdown",event => {
+    if (event.button !== 0 || drag) return;
+    event.preventDefault();
     canvas.setPointerCapture(event.pointerId);
     drag={id:event.pointerId,x:event.clientX,y:event.clientY};
   });
   canvas.addEventListener("pointermove",event => {
     if (drag?.id !== event.pointerId) return;
-    const cave = getScene() === "cave";
+    const cave = ["cave","grove"].includes(getScene());
     const turnLimit = cave ? .62 : 1.62;
     orbit = clamp(orbit-(event.clientX-drag.x)*.006,-turnLimit,turnLimit);
     pitch = clamp(pitch+(event.clientY-drag.y)*.005,cave?-.17:-.55,cave?.22:.65);
@@ -389,7 +655,7 @@ function setupControls() {
     drag.y=event.clientY;
     cameraDirty=true;
   });
-  for (const type of ["pointerup","pointercancel","lostpointercapture"]) canvas.addEventListener(type,() => drag=null);
+  for (const type of ["pointerup","pointercancel","lostpointercapture"]) canvas.addEventListener(type,event => { if (drag?.id === event.pointerId) drag=null; });
   canvas.addEventListener("wheel",event => {
     event.preventDefault();
     setZoom(zoom*Math.exp(event.deltaY*.001));
