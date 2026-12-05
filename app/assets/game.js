@@ -11,7 +11,7 @@ const keyMap = { ArrowUp:"up", w:"up", ArrowDown:"down", s:"down", ArrowLeft:"le
 let slots, world, renderer, gameTime = 0, accumulator = 0, last = 0, lastEntities = -1;
 let orbit = 0, pitch = 0, zoom = 1, angle = 3.14, drag, toastTimer;
 let sceneDirty = true, sceneKey = "", cameraDirty = true, panelMode = "", near = false, recovering = false;
-let contextLost = false;
+let contextLost = false, previousFrame = null, wasMoving = false;
 
 function loadSlots() {
   try {
@@ -54,6 +54,8 @@ function resetCamera() {
   pitch = 0;
   zoom = 1;
   angle = 3.14;
+  previousFrame = null;
+  wasMoving = false;
   sceneDirty = cameraDirty = true;
   lastEntities = -1;
 }
@@ -142,7 +144,7 @@ function notice(text) {
   toastTimer = setTimeout(() => item.hidden = true, 4300);
 }
 function interact() {
-  if (!world || panel.open || !near) return;
+  if (!world || panel.open) return;
   const old = world.area;
   const message = World.interact(world);
   if (!message) return;
@@ -249,6 +251,8 @@ function tick(timestamp) {
   last = timestamp;
   if (contextLost || document.hidden) return;
   const scene = getScene(), moving = move(dt);
+  const stopped = wasMoving && !moving;
+  wasMoving = moving;
   if (world && !panel.open) {
     accumulator += dt;
     gameTime += dt;
@@ -268,12 +272,15 @@ function tick(timestamp) {
     lastEntities = -1;
   }
   const animate = world && (moving || world.area === "cave" || world.admitted || lastEntities < 0);
-  if (lastEntities < 0 || (animate && gameTime - lastEntities > .085)) {
+  if (lastEntities < 0 || stopped || (animate && gameTime - lastEntities > .085)) {
     renderer.setEntities(movingGeometry(scene,world,gameTime,angle,moving));
     lastEntities = gameTime;
     cameraDirty = true;
   }
-  if (!cameraDirty) return;
+  if (!cameraDirty) {
+    if (moving && previousFrame) updateObjective(previousFrame);
+    return;
+  }
   let follow = null;
   if (explorer()) {
     const p = position(), cave = scene === "cave";
@@ -284,6 +291,7 @@ function tick(timestamp) {
   }
   const frame = getFrame(scene,Math.max(canvas.clientWidth,1),Math.max(canvas.clientHeight,1),orbit,pitch,zoom,follow);
   renderer.draw(frame);
+  previousFrame = frame;
   updateObjective(frame);
   cameraDirty = false;
 }

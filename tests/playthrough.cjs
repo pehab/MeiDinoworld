@@ -51,7 +51,7 @@ async function playthrough() {
     check(button&&!button.disabled, "Action unavailable: "+prefix);
     button.click();
   };
-  await until(() => !!renderer, "Renderer unavailable");
+  await until(() => typeof renderer !== "undefined" && Boolean(renderer), "Renderer unavailable", 25000);
   check(renderer.gl.getError() === renderer.gl.NO_ERROR, "Initial WebGL error");
   create("Farnwald");
   for(let i=0;i<3;i++)await travelToObjective();

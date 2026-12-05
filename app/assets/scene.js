@@ -234,7 +234,7 @@ function groundHeight(scene,x,z,water=true){
  return raw-depression+(cave?.17*smooth(0,14,Math.abs(x+2)):0);
 }
 function geometry(scene,world=null){
- const m=new Mesh(),r=rng(scene==='cave'?71:147), cave=scene==='cave',young=scene==='young';
+ const m=new Mesh(),r=rng(scene==='cave'?71:147), cave=scene==='cave',young=scene==='young',park=!cave&&!young;
  const b=world?.buildings;
  const water=cave||!b||Boolean(b.water);
  const bank=(x,z)=>cave?Math.hypot((x+3)/6.7,(z+6.6)/4.3):Math.hypot((x-3.1)/3.7,(z+2.9)/2.95);
@@ -258,17 +258,17 @@ function geometry(scene,world=null){
  const shrubs=young?106:143;
  for(let i=0;i<shrubs;i++){
   const x=(r()-.5)*(young?23:47),z=r()*(young?18:46)-(young?11:29);
-  if((!young&&bank(x,z)<1.22)||(scene==='park'&&z>5&&z<10)||(young&&x>-2&&x<3&&z>-2&&z<1.6))continue;
+  if((!young&&bank(x,z)<1.22)||(park&&z>5&&z<10)||(young&&x>-2&&x<3&&z>-2&&z<1.6))continue;
   m.ell(add(point(x,z),V(0,.15,0)),V(.31+r()*.7,.19+r()*.36,.32+r()*.35),rgb(r()>.44?'526740':'6a7849'),0,8,5,.18);
  }
  for(let i=0;i<2050;i++){
   const x=(r()-.50)*(young?24:50),z=r()*(young?17:45)-(young?11:28);
-  if((!young&&bank(x,z)<.99)||(scene==='park'&&z>5.85&&z<9.5)||(young&&x>.1&&x<2.8&&z>-1.9&&z<1.0))continue;
+  if((!young&&bank(x,z)<.99)||(park&&z>5.85&&z<9.5)||(young&&x>.1&&x<2.8&&z>-1.9&&z<1.0))continue;
   plant(m,x,height(x,z),z,.115+r()*.26,i*509,i%19===0);
  }
  for(let i=0;i<85;i++){
   const x=(r()-.5)*53,z=r()*39-33;
-  const clear=scene==='park'?(x>-13&&x<14&&z>-7): young?(z>-.95&&Math.abs(x)<8):(Math.abs(x+1)<11&&z>-16);
+  const clear=park?(x>-13&&x<14&&z>-7): young?(z>-.95&&Math.abs(x)<8):(Math.abs(x+1)<11&&z>-16);
   if(clear||(!young&&bank(x,z)<1.20))continue;
   tree(m,x,z,height(x,z),2.1+r()*(cave?3.5:4.5),i*29+23);
  }
@@ -279,7 +279,7 @@ function geometry(scene,world=null){
   if(i%3===0)m.ell(add(point(x,z),V(0,.05,0)),V(.13+r()*.36,.09+r()*.25,.16+r()*.34),mul(stone,.71+r()*.27),2,8,5,.19);
   else if(i%4===0)plant(m,x,height(x,z),z,.33+r()*.34,i*31,true);
  }
- if(scene==='park'){
+ if(park){
   const corners=[V(-12,0,5.5),V(12,0,5.5),V(12,0,-10.0),V(-12,0,-10.0)];
   if(!b||b.fence)for(let i=0;i<4;i++)barrier(m,corners[i],corners[(i+1)%4]);
   if(!b||b.gate){
@@ -313,14 +313,14 @@ function geometry(scene,world=null){
    m.box(V(x,y+.13,z),V(1.35,.24,.68),wood,2);
    for(let i=0;i<5;i++)m.ell(V(x-.47+i*.22,y+.31,z),V(.20,.15,.25),rgb(i%2?'637c3f':'72834c'),0,8,6,.16);
   }
-  if(world&&world.discovered<3){
+  if(world){
    for(let i=0;i<19;i++){
     const a=i/19*tau;
     if(Math.sin(a)>.32)continue;
     const [x,z]=[13.0+Math.cos(a)*1.73,.40+Math.sin(a)*1.13];
     m.ell(V(x,height(x,z)+.48+.38*Math.abs(Math.cos(a)),z),V(.63+r()*.45,.68+r()*1.08,.61+r()*.49),mul(stone,.66+r()*.32),2,8,6,.22);
    }
-   for(const trail of [[8.6,8.8],[10.1,4.5],[11.4,2.4]]){
+   if(world.discovered<3)for(const trail of [[8.6,8.8],[10.1,4.5],[11.4,2.4]]){
     const [x,z]=trail;
     for(let i=0;i<3;i++)m.ell(V(x-.17+i*.17,height(x-.17+i*.17,z+.06*Math.abs(i-1))+.025,z+.06*Math.abs(i-1)),V(.085,.021,.12),rgb('564836'),0,7,5);
     m.ell(V(x,height(x,z)+.026,z+.18),V(.25,.023,.24),rgb('594b38'),0,9,5);

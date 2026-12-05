@@ -50,3 +50,12 @@ assert.equal(loaded.worlds[0].young,true);
 assert.equal(loaded.worlds[1].young,false);
 assert.equal(loaded.worlds[1].cash,410);
 console.log("Park economy, admission, breeding and save rules passed.");
+
+const vm=require("node:vm");
+const scene=vm.createContext({DinoWorld:g,world:g.newWorld("geo","Spurentest")});
+vm.runInContext(require("node:fs").readFileSync(require("node:path").join(__dirname,"../app/assets/scene.js"), "utf8"),scene);
+const trail=vm.runInContext('geometry("trail",world)',scene);
+const park=vm.runInContext('geometry("park",world)',scene);
+assert.deepEqual(trail,park,"The trail camera must show the same park terrain and content");
+assert.notEqual(vm.runInContext('geometry("cave",world).length',scene),trail.length);
+console.log("Scene routing passed.");
