@@ -32,7 +32,9 @@ jobs:
           java-version: 17
       - run: node tests/world.cjs
       - uses: android-actions/setup-android@v3
-      - run: sdkmanager "platforms;android-35" "build-tools;36.0.0" "platform-tools"
+        with:
+          packages: platform-tools platforms;android-35 build-tools;36.0.0
+          log-accepted-android-sdk-licenses: false
       - name: Build and verify signed debug APK
         run: bash scripts/build-android.sh debug
       - uses: actions/upload-artifact@v4
@@ -59,6 +61,9 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -93,7 +98,9 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: android-actions/setup-android@v3
-      - run: sdkmanager "platforms;android-35" "build-tools;36.0.0"
+        with:
+          packages: platform-tools platforms;android-35 build-tools;36.0.0
+          log-accepted-android-sdk-licenses: false
       - name: Sign release with the repository key
         env:
           MEIDINOWORLD_SIGNING_JSON: ${{ secrets.MEIDINOWORLD_SIGNING_JSON }}
