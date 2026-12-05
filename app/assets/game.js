@@ -83,7 +83,7 @@ function resetCamera() {
 }
 function selectWorld(slot, asVisitor = false) {
   world = slot;
-  visit = asVisitor ? { position: { ...World.visitorEntry }, wallet: 20 } : null;
+  visit = asVisitor ? { position: { ...World.entry(slot) }, wallet: 20 } : null;
   pendingAutosave = false;
   lastSaveClock = world.clock;
   slots.last = world.id;
@@ -231,10 +231,12 @@ function beginPlacement(key) {
 function renderParkPlan(container) {
   const {key}=planChoice, bounds=World.planBounds;
   const item=World.buildings[key]??World.decor[key];
-  $("panel-title").textContent=item.title;
-  panelText(container,World.habitatKeys.includes(key) ?
-    "Tippe auf die Wiese. Du kannst Breite und Tiefe des Geheges wählen." :
-    "Tippe auf einen freien Platz neben dem Besucherweg.");
+  const editingRoad=key==="road", removingRoad=key==="removeRoad";
+  $("panel-title").textContent=editingRoad?"Weg bauen":removingRoad?"Weg entfernen":item.title;
+  panelText(container,editingRoad?"Tippe auf Start und Ende. Kreuzungen verbinden Wege miteinander." :
+    removingRoad?"Tippe auf den Wegabschnitt, den du entfernen möchtest." :
+    World.habitatKeys.includes(key) ? "Wähle Standort, Breite und Tiefe auf der Parkfläche." :
+    World.fixtures[key] ? "Wähle einen freien Platz innerhalb des Geheges." : "Wähle einen freien Standort. Besucher erreichen Stände über verbundene Wege.");
   const map=document.createElement("canvas");
   map.className="park-plan";
   map.width=600;
@@ -264,25 +266,26 @@ function renderParkPlan(container) {
   };
   const redraw=()=>{
     ctx.fillStyle="#446746";ctx.fillRect(0,0,map.width,map.height);
-    ctx.fillStyle="#334d3c";ctx.fillRect(0,z(5.5),map.width,map.height-z(5.5));
     ctx.strokeStyle="#65826b";ctx.lineWidth=1;ctx.beginPath();
     for(let i=bounds.left;i<=bounds.right;i+=2){ctx.moveTo(x(i),0);ctx.lineTo(x(i),map.height);}
     for(let i=bounds.top;i<=bounds.bottom;i+=2){ctx.moveTo(0,z(i));ctx.lineTo(map.width,z(i));}
     ctx.stroke();
-    path(World.visitorRoute,"#b39065",17);
+    for(const [index,road] of World.parkRoads(world).entries()){
+      path(road,removingRoad&&index===planChoice.roadIndex?"#ffab9d":"#b39065",17);
+    }
     for(const kind of World.habitatKeys){
       const site=World.placement(world,kind);
-      if(!site)continue;
-      const link=World.habitatConnector(world,kind);
-      path([[link.junction.x,link.junction.z],[link.edge.x,link.edge.z]],"#b39065",12);
-      if(kind!==key){
-        drawRect(site,kind==="fence"?"#638f76":"#87734c","#d7ddac");
-        label(kind==="fence"?"Triceratops":"Stegosaurus",site);
-      }
+      if(!site||kind===key)continue;
+      drawRect(site,kind==="fence"?"#638f76":"#87734c","#d7ddac");
+      label(Object.values(World.speciesInfo).find(rule=>rule.pen===kind).name,site);
     }
-    for(const [kind,title] of [["snack","Imbiss"],["souvenir","Souvenirs"],["deck","Aussicht"]]){
+    for(const kind of Object.keys(World.fixtures)){
       const site=World.placement(world,kind);
-      if(site && kind!==key){
+      if(site && kind!==key)drawRect(World.mapFootprint(world,kind,site),"#6b8d95","#d0ddd4");
+    }
+    for(const [kind,title] of [["gate","Eingang"],["snack","Imbiss"],["souvenir","Souvenirs"],["deck","Aussicht"]]){
+      const site=World.placement(world,kind);
+      if (site && kind!==key) {
         drawRect(site,"#b98553","#f4db9d");
         label(title,{x:site.x,z:site.z+2.35});
       }
@@ -291,10 +294,14 @@ function renderParkPlan(container) {
     const cave=World.sites[2];
     drawRect({...cave,width:4,depth:4},"#57635b","#abb9ab");
     label("Höhle",{x:cave.x,z:cave.z-2.7});
-    label("Eingang",{x:World.visitorEntry.x,z:World.visitorEntry.z+2.7});
-    if(planChoice.site){
+    if(editingRoad&&planChoice.start){
+      const {start,end}=planChoice;
+      if(end)path([[start.x,start.z],[end.x,end.z]],World.roadError(world,start,end)?"#ffaaa2":"#ffe39a",17);
+      else drawRect({...start,width:.8,depth:.8},"#e7c772aa","#ffe39a");
+    }
+    if(!editingRoad&&!removingRoad&&planChoice.site){
       const invalid=World.placementError(world,key,planChoice.site);
-      drawRect(planChoice.site,invalid?"#9e4946bb":"#e7c772aa",invalid?"#ffb0a7":"#ffe39a");
+      drawRect(World.mapFootprint(world,key,planChoice.site),invalid?"#9e4946bb":"#e7c772aa",invalid?"#ffb0a7":"#ffe39a");
     }
   };
   const dimensions=document.createElement("div");
@@ -307,7 +314,8 @@ function renderParkPlan(container) {
   const confirm=document.createElement("button");
   confirm.type="button";
   confirm.className="primary";
-  confirm.textContent=World.placement(world,key)?"Hierhin verschieben":"Hier bauen · "+item.cost+" €";
+  confirm.textContent=removingRoad?"Abschnitt entfernen":editingRoad?"Weg bauen":
+    World.placement(world,key)?"Hierhin verschieben":"Hier bauen · "+item.cost+" €";
   const back=document.createElement("button");
   back.type="button";
   back.textContent="Zurück";
@@ -316,13 +324,23 @@ function renderParkPlan(container) {
   actions.append(confirm,back);
   container.append(actions);
   const refresh=()=>{
-    const error=World.placementError(world,key,planChoice.site);
-    status.textContent=error || "Dieser Bauplatz ist frei.";
-    confirm.disabled=Boolean(error)||!World.canBuild(world,key);
+    const error=editingRoad?World.roadError(world,planChoice.start,planChoice.end):
+      removingRoad?(planChoice.roadIndex==null?"Wähle einen Wegabschnitt.":""):World.placementError(world,key,planChoice.site);
+    status.textContent=error || (removingRoad?"Der Abschnitt wird entfernt.":"Dieser Bauplatz ist frei.");
+    if(editingRoad&&!error)confirm.textContent="Weg bauen · "+World.roadPrice(world,planChoice.start,planChoice.end)+" €";
+    confirm.disabled=Boolean(error)||(!editingRoad&&!removingRoad&&!World.canBuild(world,key));
     redraw();
   };
   const point=(px,pz)=>{
-    planChoice.site={x:Math.round(px*2)/2,z:Math.round(pz*2)/2,...planChoice.shape};
+    const mark={x:Math.round(px*2)/2,z:Math.round(pz*2)/2};
+    planChoice.cursor=mark;
+    if(editingRoad){
+      if(!planChoice.start||planChoice.end){planChoice.start=mark;planChoice.end=null;}
+      else planChoice.end=mark;
+    }else if(removingRoad){
+      const hit=World.nearestRoad(mark,World.parkRoads(world));
+      planChoice.roadIndex=hit&&hit.distance<=2?hit.index:null;
+    }else planChoice.site={...mark,...planChoice.shape};
     refresh();
   };
   map.addEventListener("click",event=>{
@@ -334,8 +352,12 @@ function renderParkPlan(container) {
     const direction={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[event.key];
     if(!direction)return;
     event.preventDefault();
-    const current=planChoice.site??{x:-7,z:-7};
-    point(current.x+direction[0],current.z+direction[1]);
+    const current=planChoice.cursor??planChoice.site??{x:-7,z:-7};
+    if(editingRoad&&planChoice.start){
+      planChoice.cursor={x:current.x+direction[0],z:current.z+direction[1]};
+      planChoice.end=planChoice.cursor;
+      refresh();
+    }else point(current.x+direction[0],current.z+direction[1]);
   });
   if(World.habitatKeys.includes(key)){
     for(const [axis,title,min,max] of [["width","Breite",12,24],["depth","Tiefe",10,20]]){
@@ -362,10 +384,12 @@ function renderParkPlan(container) {
   }
   back.addEventListener("click",()=>{panelMode="build";renderPanel();});
   confirm.addEventListener("click",()=>{
-    if(!World.build(world,key,planChoice.site))return;
+    const done=editingRoad?World.buildRoad(world,planChoice.start,planChoice.end):
+      removingRoad?World.removeRoad(world,planChoice.roadIndex):World.build(world,key,planChoice.site);
+    if(!done)return;
     panelMode="build";
     sceneDirty=true;
-    changed("Bauplatz übernommen.");
+    changed(removingRoad?"Wegabschnitt entfernt.":editingRoad?"Weg gebaut.":"Bauplatz übernommen.");
   });
   refresh();
 }
@@ -412,21 +436,46 @@ function renderPanel() {
     target.append(back);
     return;
   }
+  if (panelMode === "staff") {
+    $("panel-title").textContent="Tierpflege und Kasse";
+    const e=world.expenses;
+    panelText(target,"Einnahmen "+(world.income+world.shopIncome)+" € · Futter "+e.food+" € · Gehälter "+e.wages+" € · Unterhalt "+e.park+" €");
+    panelText(target,"Pfleger arbeiten für "+World.keeperWage+" € je "+World.upkeepPeriod+" Spielsekunden. Futter wird zusätzlich aus der Parkkasse bezahlt.");
+    for(const [id,rule] of Object.entries(World.speciesInfo))renderHerd(target,id,rule,true);
+    const back=document.createElement("button");
+    back.textContent="Zurück";
+    back.addEventListener("click",()=>{panelMode="build";renderPanel();});
+    target.append(back);
+    return;
+  }
   if (panelMode === "book") {
     $("panel-title").textContent = "Feldbuch";
-    panelText(target, "Triceratops · " + world.notes + " von " + World.observations.length + " Beobachtungen");
-    World.observations.forEach((note, i) => panelText(target, i < world.notes ? note.title + " · " + note.note : "○ " + note.title));
-    if (world.buildings.gate || world.stego.trail > 0) {
-      panelText(target, "Stegosaurus · " + world.stego.notes + " von " + World.stegoNotes.length + " Beobachtungen");
-      World.stegoNotes.forEach((note, i) => panelText(target, i < world.stego.notes ? note.title + " · " + note.note : "○ " + note.title));
+    for(const [id,rule] of Object.entries(World.speciesInfo)){
+      const animals=World.herd(world,id);
+      if(id!=="tric"&&!animals.trail&&!animals.notes)continue;
+      panelText(target,rule.name+" · "+animals.notes+" von "+rule.notes.length+" Beobachtungen");
+      rule.notes.forEach((note,i)=>panelText(target,i<animals.notes?note.title+" · "+note.note:"○ "+note.title));
     }
     return;
   }
   $("panel-title").textContent = world.buildings.gate ? "Park verwalten" : "Park bauen";
   panelText(target, "Kasse " + world.cash + " € · Eintritt " + world.income + " € · Stände " + world.shopIncome + " €");
+  if(world.buildings.gate&&!Object.keys(World.navigation(world).routes).length)
+    panelText(target,"Verbinde den Eingang mit einem Weg bis ans Gehege. So kommen die ersten Besucher.");
+  panelRow(target,"Weg bauen","Zeichne einen Wegabschnitt. Bis zum ersten Gast ist der Wegebau kostenlos.",true,()=>beginPlacement("road"));
+  if(World.parkRoads(world).length)panelRow(target,"Weg entfernen","Wähle einen vorhandenen Abschnitt",true,()=>beginPlacement("removeRoad"));
+  if(World.countDinos(world)>0)panelRow(target,"Tierpflege und Kasse","Futter auffüllen, Pfleger einstellen und Ausgaben ansehen",true,()=>{
+    panelMode="staff";
+    renderPanel();
+  });
   if (world.notes === World.observations.length) {
-    panelRow(target, "Zurück zur Triceratops-Höhle", "Betritt die Höhle durch den bekannten Eingang", true, () => {
-      if (!World.expedition(world)) return;
+    const expeditions=[
+      [1,"Zurück zur Triceratops-Höhle","Bekannter Eingang und Farnwald",true],
+      [2,"Expedition in die Basaltkammer","Suche hinter dem Farnwald nach Ankylosauriern",world.buildings.lamp],
+      [3,"Expedition in die Nebelsenke","Folge dem Gang hinter der Basaltkammer",world.buildings.survey]
+    ];
+    for(const [depth,title,hint,enabled] of expeditions)if(enabled)panelRow(target,title,hint,true,()=>{
+      if (!World.expedition(world,depth)) return;
       panel.close();
       resetCamera();
       changed("Gehe zum bekannten Höhleneingang.");
@@ -438,7 +487,7 @@ function renderPanel() {
   });
   for (const [key, building] of Object.entries({...World.buildings,...World.decor})) {
     if (!World.unlocked(world,key) && !(world.buildings.gate && Object.hasOwn(World.decor,key))) continue;
-    const built = world.buildings[key], placeable=Object.hasOwn(World.fixedSites,key)||Object.hasOwn(World.decor,key);
+    const built = world.buildings[key], placeable=World.isPlaceable(key);
     const detail=built ? placeable ? "Standort oder Größe ändern" : "Fertig" : building.text+" · "+building.cost+" €";
     panelRow(target, building.icon + " " + building.title, detail, World.canBuild(world,key), () => {
       if(placeable){beginPlacement(key);return;}
@@ -447,25 +496,31 @@ function renderPanel() {
       changed(building.title + " · fertig");
     });
   }
-  renderHerd(target, world, "Triceratops", false);
-  if (world.stego.notes === World.stegoNotes.length) renderHerd(target, world.stego, "Stegosaurus", true);
+  for(const [id,rule] of Object.entries(World.speciesInfo)){
+    if(!World.herd(world,id).admitted&&World.herd(world,id).notes===rule.notes.length)renderHerd(target,id,rule,false);
+  }
 }
-function renderHerd(target, herd, species, stegosaurus) {
-  if (!herd.admitted) {
-    const ready = World.ready(world, stegosaurus);
-    panelRow(target, species + " aufnehmen", ready ? "Zwei ausgewachsene Tiere ziehen ein" :
-      "Benötigt Gehege, Wasser, Futter und Rückzugsort", ready, () => {
-        if (!World.admit(world, stegosaurus)) return;
-        lastWildlife = null;
-        panel.close();
-        changed(species + "-Paar eingezogen.");
-      });
+function renderHerd(target,id,rule,staff) {
+  const animals=World.herd(world,id);
+  if (!staff) {
+    const ready=World.ready(world,id);
+    panelRow(target,rule.name+" aufnehmen",ready?"Zwei ausgewachsene Tiere ziehen ein":"Benötigt Gehege, Wasser, Futter und Rückzugsort",ready,()=>{
+      if(!World.admit(world,id))return;
+      lastWildlife=null;
+      panel.close();
+      changed(rule.name+"-Paar eingezogen.");
+    });
     return;
   }
-  const cost = stegosaurus ? 12 : 10;
-  panelRow(target, species + " füttern", "Vorrat " + herd.feed + " % · " + cost + " €",
-    world.cash >= cost && herd.feed < 90, () => {
-      if (World.feed(world, stegosaurus)) changed("Die Futterplätze sind wieder voll.");
+  if(!animals.admitted)return;
+  panelRow(target,rule.name+" füttern","Vorrat "+animals.feed+" % · "+rule.feed+" €",world.cash>=rule.feed&&animals.feed<90,()=>{
+    if(World.feed(world,id))changed("Die Futterplätze sind wieder voll.");
+  });
+  const employed=Boolean(world.keepers[id]);
+  panelRow(target,employed?"Pfleger für "+rule.name+" abbestellen":"Pfleger für "+rule.name+" einstellen",
+    employed?"Angestellt · "+World.keeperWage+" € pro Abrechnung":"Erste Abrechnung sofort · "+World.keeperWage+" €",
+    employed||world.cash>=World.keeperWage,()=>{
+      if(World.setKeeper(world,id,!employed))changed(employed?"Pfleger abbestellt.":"Pfleger eingestellt.");
     });
 }
 function changed(message) {
@@ -505,9 +560,9 @@ function move(seconds) {
       if (World.canWalkVisitor(world, { x: p.x, z: p.z + dz })) p.z += dz;
     }
   } else {
-    const expedition = world.area === "cave" || world.area === "grove";
-    p.x = clamp(p.x + dx, expedition ? -9 : 1, expedition ? 10 : 16);
-    p.z = clamp(p.z + dz, expedition ? -2.35 : -.8, expedition ? 13 : 14);
+    const expedition = ["cave","grove","basalt","mist"].includes(world.area);
+    p.x = clamp(p.x + dx, expedition ? -9 : World.planBounds.left, expedition ? 10 : World.planBounds.right);
+    p.z = clamp(p.z + dz, expedition ? -2.35 : World.planBounds.top, expedition ? 13 : World.planBounds.bottom);
   }
   angle = Math.atan2(dx,dz);
   return true;
@@ -545,11 +600,11 @@ function tick(timestamp) {
     lastEntities = -1;
     lastWildlife = null;
   }
-  const exploringAnimalArea = scene === "cave" || scene === "grove";
-  const parkAnimals = world && !exploringAnimalArea && (world.admitted || world.stego.admitted);
+  const exploringAnimalArea = ["cave","grove","basalt","mist"].includes(scene);
+  const parkAnimals = world && !exploringAnimalArea && World.countDinos(world)>0;
   const animalStage = herd => !herd.admitted ? 0 : herd.young ? 3 :
     herd.care >= (herd === world ? 8 : 10) ? 2 : 1;
-  const wildlifeKey = parkAnimals ? [scene,animalStage(world),animalStage(world.stego)].join(":") : scene;
+  const wildlifeKey = parkAnimals ? [scene,...Object.keys(World.speciesInfo).map(id=>animalStage(World.herd(world,id)))].join(":") : scene;
   if (lastWildlife !== wildlifeKey) {
     renderer.setWildlife(exploringAnimalArea ? expeditionWildlife(scene, 0) :
       parkAnimals ? parkWildlife(scene,world,0) : new Float32Array());
@@ -582,7 +637,7 @@ function tick(timestamp) {
   cameraDirty = false;
 }
 function setZoom(next) {
-  const cave = ["cave","grove"].includes(getScene());
+  const cave = ["cave","grove","basalt","mist"].includes(getScene());
   zoom = clamp(next,cave?.74:.53,cave?1.27:1.75);
   cameraDirty = true;
 }
@@ -647,7 +702,7 @@ function setupControls() {
   });
   canvas.addEventListener("pointermove",event => {
     if (drag?.id !== event.pointerId) return;
-    const cave = ["cave","grove"].includes(getScene());
+    const cave = ["cave","grove","basalt","mist"].includes(getScene());
     const turnLimit = cave ? .62 : 1.62;
     orbit = clamp(orbit-(event.clientX-drag.x)*.006,-turnLimit,turnLimit);
     pitch = clamp(pitch+(event.clientY-drag.y)*.005,cave?-.17:-.55,cave?.22:.65);

@@ -21,6 +21,28 @@
     { x: -3.9, z: 3.1, label: "Spur untersuchen", description: "Suche nach fremden Fußspuren am Ufer" },
     { x: -7.7, z: -.45, label: "Durchgang erkunden", description: "Finde den Felsdurchgang ins Stegosaurus-Tal" }
   ];
+  const deepAreas = [
+    {area:"basalt", name:"Basaltkammer", species:"ankylo", from:"grove", kit:"lamp",
+      trail:[
+        {x:4,z:6.7,label:"Scharrspur untersuchen",description:"Suche am Rand des Farnwalds nach Scharrspuren"},
+        {x:-6,z:2.5,label:"Basaltgang betreten",description:"Suche hinter den dunklen Steinen nach dem Gang"}
+      ],
+      notes:[
+        {x:2.6,z:3.7,title:"Panzer",note:"Zwischen den Basaltsäulen ist ein gepanzerter Ankylosaurus zu sehen."},
+        {x:-.4,z:1.9,title:"Futter",note:"Die Ankylosaurier suchen niedrige Blätter zwischen den Steinen."},
+        {x:-4.7,z:.4,title:"Unterschlupf",note:"Unter einer Felsnische ruht ein Jungtier."}
+      ]},
+    {area:"mist",name:"Nebelsenke",species:"para",from:"basalt",kit:"survey",
+      trail:[
+        {x:-2.1,z:4.7,label:"Spur am Wasser prüfen",description:"Suche nach breiten Spuren am feuchten Boden"},
+        {x:6.5,z:1.5,label:"Nebelsenke betreten",description:"Folge dem Luftzug zum hellen Felsdurchlass"}
+      ],
+      notes:[
+        {x:3,z:3,title:"Ruf",note:"Der Kamm des Parasaurolophus ist schon im Nebel zu erkennen."},
+        {x:.15,z:1.45,title:"Ufer",note:"Die Tiere suchen am feuchten Ufer nach Pflanzen."},
+        {x:-4.8,z:.2,title:"Familie",note:"Das Jungtier bleibt dicht bei den ausgewachsenen Tieren."}
+      ]}
+  ];
   const caveEntrance = sites[2];
   const grovePassage = fernTrail[fernTrail.length-1];
   const visitorRoute = [[-20,11.2],[-12,8],[-6,7.3],[2,7.55],[8.5,7.75],[15,10],[23,12.5]];
@@ -38,23 +60,50 @@
     water: { title: "Wasserstelle anlegen", cost: 65, icon: "◆", text: "Ein flaches Becken zum Trinken" },
     food: { title: "Futterplätze bauen", cost: 50, icon: "✿", text: "Blätter an zwei getrennten Plätzen" },
     refuge: { title: "Rückzugsort einrichten", cost: 70, icon: "▲", text: "Gehölz und ein geschützter Nestplatz" },
-    gate: { title: "Park öffnen", cost: 65, icon: "⌂", text: "Besuchersteg, Eingang und Aussichtspavillon" },
-    stegoFence: { title: "Stegosaurus-Gehege bauen", cost: 100, icon: "▥", text: "Eigenes Gehege mit Besucherweg und Aussichtspunkt" },
+    gate: { title: "Parkeingang bauen", cost: 65, icon: "⌂", text: "Wähle, wo die Besucher ankommen" },
+    stegoFence: { title: "Stegosaurus-Gehege bauen", cost: 100, icon: "▥", text: "Eigenes Gehege für die Stegosaurus-Familie" },
     stegoWater: { title: "Stegosaurus-Tränke bauen", cost: 55, icon: "◆", text: "Flache Tränke neben den Felsen" },
     stegoFood: { title: "Farnbeet anlegen", cost: 55, icon: "✿", text: "Niedrige Futterpflanzen" },
     stegoRefuge: { title: "Schattenhain anlegen", cost: 75, icon: "▲", text: "Rückzugsort mit geschütztem Nest" },
+    lamp:{title:"Expeditionslampen kaufen",cost:210,icon:"◆",text:"Ausrüstung für den Basaltgang"},
+    survey:{title:"Erkundungsausrüstung kaufen",cost:320,icon:"◆",text:"Ausrüstung für die Nebelsenke"},
+    ankyloFence:{title:"Ankylosaurus-Gehege bauen",cost:155,icon:"▥",text:"Platz für die gepanzerte Familie"},
+    ankyloWater:{title:"Ankylosaurus-Tränke bauen",cost:65,icon:"◆",text:"Flache Tränke im Felsengehege"},
+    ankyloFood:{title:"Ankylosaurus-Futterplatz bauen",cost:90,icon:"✿",text:"Niedrige Futterpflanzen"},
+    ankyloRefuge:{title:"Felsnische bauen",cost:95,icon:"▲",text:"Ruhiger Unterschlupf"},
+    paraFence:{title:"Parasaurolophus-Gehege bauen",cost:180,icon:"▥",text:"Platz für die Herde mit dem großen Kamm"},
+    paraWater:{title:"Parasaurolophus-Tränke bauen",cost:85,icon:"◆",text:"Wasserstelle für das Ufergehege"},
+    paraFood:{title:"Uferpflanzen anbauen",cost:100,icon:"✿",text:"Futter für Parasaurolophus"},
+    paraRefuge:{title:"Uferhain anlegen",cost:105,icon:"▲",text:"Geschützter Platz für Jungtiere"},
     snack: { title: "Imbiss bauen", cost: 65, icon: "⌂", text: "Apfelsaft und Farnwaffeln am Eingang" },
     souvenir: { title: "Souvenirstand bauen", cost: 85, icon: "⌂", text: "Postkarten und Mini-Dinos am Besuchersteg" },
     deck: { title: "Zweiten Aussichtspunkt bauen", cost: 115, icon: "▤", text: "Platz für mehr Besucher" }
   };
   const planBounds = { left:-30, right:30, top:-22, bottom:18 };
-  const habitatKeys = ["fence", "stegoFence"];
+  const habitatKeys = ["fence", "stegoFence","ankyloFence","paraFence"];
   const fixedSites = {
+    gate:{...visitorEntry},
     fence:{x:0,z:-2.25,width:24,depth:15.5},
     stegoFence:{x:20.5,z:-1.25,width:13,depth:13.5},
+    ankyloFence:{x:-18,z:-12,width:16,depth:12},
+    paraFence:{x:18,z:-12,width:16,depth:12},
     snack:{x:-12,z:6.45},
     souvenir:{x:2,z:9.12},
     deck:{x:6.9,z:7.63}
+  };
+  const fixtures={
+    water:{pen:"fence",x:3.1,z:-2.9,width:8,depth:7},
+    food:{pen:"fence",x:-5.8,z:1.2,width:2.5,depth:1.5},
+    refuge:{pen:"fence",x:-7,z:-6,width:4,depth:3},
+    stegoWater:{pen:"stegoFence",x:22.3,z:-3.3,width:3.3,depth:1.9},
+    stegoFood:{pen:"stegoFence",x:17.3,z:2,width:2.9,depth:1.9},
+    stegoRefuge:{pen:"stegoFence",x:18.3,z:-5.8,width:4,depth:3},
+    ankyloWater:{pen:"ankyloFence",x:-15,z:-14,width:3.3,depth:1.9},
+    ankyloFood:{pen:"ankyloFence",x:-21,z:-9,width:2.9,depth:1.9},
+    ankyloRefuge:{pen:"ankyloFence",x:-21,z:-14,width:4,depth:3},
+    paraWater:{pen:"paraFence",x:21,z:-14,width:3.3,depth:1.9},
+    paraFood:{pen:"paraFence",x:15,z:-9,width:2.9,depth:1.9},
+    paraRefuge:{pen:"paraFence",x:15,z:-14,width:4,depth:3}
   };
   const decor = {
     bench:{title:"Bank aufstellen",cost:18,icon:"▰",text:"Ein Sitzplatz am Besucherweg"},
@@ -71,15 +120,32 @@
       done:w=>w.buildings.snack&&w.buildings.souvenir&&w.buildings.deck },
     { id:"space", text:"Beiden Dinoarten zusammen mindestens 500 m² geben", reward:180,
       done:w=>{
-        const pens=habitatKeys.map(key=>placement(w,key));
+        const pens=habitatKeys.slice(0,2).map(key=>placement(w,key));
         return pens.every(Boolean)&&pens.reduce((sum,p)=>sum+p.width*p.depth,0)>=500;
       } },
     { id:"garden", text:"Drei Bäume und drei Bänke im Park platzieren", reward:160,
       done:w=>Object.keys(decor).every(kind=>w.decorations.filter(item=>item.kind===kind).length>=3) },
+    { id:"expeditions", text:"Alle vier Dinoarten im Park aufnehmen", reward:300,
+      done:w=>Object.keys(speciesInfo).every(id=>herd(w,id).admitted) },
+    { id:"keepers", text:"Drei Pfleger für die Dino-Familien einstellen", reward:180,
+      done:w=>Object.values(w.keepers).filter(Boolean).length>=3 },
     { id:"big-park", text:"250 Gäste im Park begrüßen", reward:250, done:w=>w.admittedVisitors>=250 }
   ];
   const essentials = ["fence", "water", "food", "refuge"];
   const stegoEssentials = ["stegoFence", "stegoWater", "stegoFood", "stegoRefuge"];
+  const speciesInfo = {
+    tric:{name:"Triceratops",pen:"fence",needs:essentials,notes:observations,feed:22,care:16},
+    stego:{name:"Stegosaurus",pen:"stegoFence",needs:stegoEssentials,notes:stegoNotes,feed:28,care:20},
+    ankylo:{name:"Ankylosaurus",pen:"ankyloFence",needs:["ankyloFence","ankyloWater","ankyloFood","ankyloRefuge"],notes:deepAreas[0].notes,feed:36,care:42},
+    para:{name:"Parasaurolophus",pen:"paraFence",needs:["paraFence","paraWater","paraFood","paraRefuge"],notes:deepAreas[1].notes,feed:42,care:56}
+  };
+  const keeperWage=30;
+  const baseTicketPrice=8;
+  const upkeepPeriod=30;
+  const speciesId=id=>id===true?"stego":id===false?"tric":id;
+  const herd=(world,id)=>id==="tric"?world:world[id];
+  const region=area=>deepAreas.find(item=>item.area===area);
+  const passage=definition=>definition.trail[definition.trail.length-1];
   const start = () => ({ x: 8.6, z: 11.6 });
   const caveStart = () => ({ x: 5.1, z: 10.05 });
   const denExit = { x: 6.0, z: 12.3 };
@@ -92,7 +158,7 @@
   function newWorld(id, name) {
     return {
       id, name, discovered: 0, notes: 0, area: "park", ranger: start(), caveRanger: caveStart(),
-      stego: newStego(), cash: 410, buildings: {}, layout: {}, decorations: [], rewards: {}, admitted: false, young: false, feed: 0, care: 0,
+      stego: newStego(), ankylo:newStego(),para:newStego(),explorationTarget:1,keepers:{},expenses:{food:0,wages:0,park:0}, cash: 410, buildings: {}, layout: {}, roads: [], decorations: [], rewards: {}, admitted: false, young: false, feed: 0, care: 0,
       visitors: [], admittedVisitors: 0, income: 0, shopIncome: 0, souvenirs: {}, clock: 0, nextVisit: 1
     };
   }
@@ -118,6 +184,21 @@
       world.layout ??= {};
       world.decorations ??= [];
       world.rewards ??= {};
+      world.ankylo ??= newStego();
+      world.para ??= newStego();
+      world.explorationTarget ??= 1;
+      world.keepers ??= {};
+      world.expenses ??= {food:0,wages:0,park:0};
+      if (!Array.isArray(world.roads)) {
+        const roads=world.buildings.gate ? segments(visitorRoute) : [];
+        if(roads.length)for(const key of ["fence","stegoFence"]){
+          const site=placement(world,key);
+          if(!site)continue;
+          const edge={x:site.x,z:site.z+site.depth/2+1.35},junction=nearestRoad(edge,roads);
+          roads.push([[edge.x,edge.z],[junction.x,junction.z]]);
+        }
+        world.roads=roads;
+      }
     }
     return game;
   }
@@ -127,25 +208,41 @@
   function exploring(world) {
     return world.area !== "park" || world.notes < observations.length;
   }
-  function expedition(world) {
+  function expedition(world,depth=1) {
     if (world.area !== "park" || world.notes !== observations.length) return false;
+    if(!Number.isInteger(depth)||depth<1||depth>3||(depth>=2&&!world.buildings.lamp)||(depth===3&&!world.buildings.survey))return false;
+    world.explorationTarget=depth;
     world.ranger = start();
     world.area = "approach";
     return true;
   }
   function countDinos(world) {
-    return (world.admitted ? 2 + Number(world.young) : 0) +
-      (world.stego.admitted ? 2 + Number(world.stego.young) : 0);
+    return Object.keys(speciesInfo).reduce((sum,id)=>{
+      const animals=herd(world,id);
+      return sum+(animals.admitted?2+Number(animals.young):0);
+    },0);
+  }
+  function valleyTarget(world) {
+    const current=region(world.area);
+    const notes=current?current.notes:stegoNotes;
+    const animals=current?herd(world,current.species):world.stego;
+    const note=notes[animals.notes];
+    if(note)return {...note,label:"Beobachten",description:note.title+" beobachten",step:"observe"};
+    const next=deepAreas.findIndex(item=>item.from===world.area);
+    const definition=deepAreas[next];
+    const other=definition?herd(world,definition.species):null;
+    if(definition&&world.explorationTarget>=next+2&&world.buildings[definition.kit]){
+      return {...definition.trail[Math.min(other.trail,definition.trail.length-1)],search:other.trail<definition.trail.length,
+        step:"trail",next:definition};
+    }
+    const previous=current?(current.from==="grove"?"Farnwald":"Basaltkammer"):"Triceratops-Höhle";
+    return {...denExit,label:"Zurück",description:"Zum Durchgang zurück · "+previous,step:"return"};
   }
   function objective(world) {
     if (world.area === "approach") {
       return { ...caveEntrance, label: "Triceratops-Höhle betreten", description: "Zum bekannten Höhleneingang zurückkehren" };
     }
-    if (world.area === "grove") {
-      const o = stegoNotes[world.stego.notes];
-      return o ? { ...o, label: "Beobachten", description: o.title + " beobachten" } :
-        { ...denExit, label: "Zur Triceratops-Höhle", description: "Durch den Felsdurchgang zurück zur Triceratops-Höhle" };
-    }
+    if (world.area === "grove" || region(world.area)) return valleyTarget(world);
     if (world.area === "cave" && world.notes < observations.length) {
       const o = observations[world.notes];
       return { ...o, label: "Beobachten", description: o.title + " beobachten" };
@@ -174,15 +271,28 @@
         "Du bist wieder bei den Triceratops. Suche am Höhlenpfad nach frischen Spuren." :
         "Du bist wieder bei den Triceratops. Der bekannte Durchgang führt ins Stegosaurus-Tal.";
     }
-    if (world.area === "grove") {
-      const o = stegoNotes[world.stego.notes];
-      if (o) {
-        world.stego.notes++;
-        return o.note;
+    if (world.area === "grove" || region(world.area)) {
+      const current=region(world.area);
+      const animals=current?herd(world,current.species):world.stego;
+      if(target.step==="observe"){
+        animals.notes++;
+        return target.note;
       }
-      world.area = "cave";
-      world.caveRanger = { x: grovePassage.x+1.4, z: grovePassage.z+1.1 };
-      return "Das Feldbuch ist vollständig. Folge der Triceratops-Höhle zurück zum Park.";
+      if(target.step==="trail"){
+        const definition=target.next,other=herd(world,definition.species);
+        other.trail=Math.min(other.trail+1,definition.trail.length);
+        if(other.trail===definition.trail.length){
+          world.area=definition.area;
+          world.caveRanger=caveStart();
+          return "Der Gang führt in die "+definition.name+".";
+        }
+        return "Du hast den ersten Hinweis. Suche den nächsten Durchgang.";
+      }
+      world.explorationTarget=0;
+      const back=current?passage(current):grovePassage;
+      world.area=current?current.from:"cave";
+      world.caveRanger={x:back.x+1.4,z:back.z+1.1};
+      return "Die Beobachtungen sind im Feldbuch. Folge den Gängen zurück zum Park.";
     }
     if (world.area === "cave") {
       if (world.notes < observations.length) return observations[world.notes++].note;
@@ -213,11 +323,31 @@
     if (world.area !== "park" || world.notes !== observations.length) return false;
     if (essentials.includes(key)) return true;
     if (stegoEssentials.includes(key)) return world.stego.notes === stegoNotes.length;
+    if(key==="lamp")return world.stego.notes===stegoNotes.length;
+    if(key==="survey")return world.ankylo.notes===speciesInfo.ankylo.notes.length;
+    for(const id of ["ankylo","para"]){
+      if(speciesInfo[id].needs.includes(key))return herd(world,id).notes===speciesInfo[id].notes.length;
+    }
     if (key === "gate") return world.admitted;
     return (key === "deck" || Object.hasOwn(shops, key)) && Boolean(world.buildings.gate);
   }
   function placement(world, key) {
-    return world?.layout?.[key] ?? (world?.buildings?.[key] ? fixedSites[key] : undefined);
+    if(!world?.buildings?.[key])return undefined;
+    const fixture=fixtures[key],saved=world.layout?.[key];
+    if(!fixture)return saved??fixedSites[key];
+    const site=placement(world,fixture.pen);
+    if(!site)return undefined;
+    return saved ? {x:site.x+saved.u*site.width,z:site.z+saved.v*site.depth} :
+      positionInPen(world,fixture.pen,fixture.x,fixture.z);
+  }
+  function isPlaceable(key) {
+    return Object.hasOwn(fixedSites,key)||Object.hasOwn(fixtures,key)||Object.hasOwn(decor,key);
+  }
+  function mapFootprint(world,key,site) {
+    const fixture=fixtures[key],pen=fixture&&placement(world,fixture.pen);
+    const scale=key==="water"&&pen ? {x:pen.width/24,z:pen.depth/15.5} : {x:1,z:1};
+    return {...site,width:site.width??(fixture?fixture.width*scale.x:2.6),
+      depth:site.depth??(fixture?fixture.depth*scale.z:1.8)};
   }
   function positionInPen(world, key, x, z) {
     const original = fixedSites[key];
@@ -227,47 +357,163 @@
       z:site.z+(z-original.z)*site.depth/original.depth
     };
   }
-  function nearestPath(point, route=visitorRoute) {
+  function segments(nodes) {
+    return nodes.slice(1).map((p,i)=>[[...nodes[i]],[...p]]);
+  }
+  function parkRoads(world) {
+    return world?.roads ?? segments(visitorRoute);
+  }
+  function entry(world) {
+    return placement(world,"gate") ?? visitorEntry;
+  }
+  function project(point,[a,b]) {
+    const dx=b[0]-a[0], dz=b[1]-a[1];
+    const t=Math.max(0,Math.min(1,((point.x-a[0])*dx+(point.z-a[1])*dz)/(dx*dx+dz*dz||1)));
+    const x=a[0]+t*dx,z=a[1]+t*dz;
+    return {x,z,t,distance:Math.hypot(point.x-x,point.z-z)};
+  }
+  function nearestRoad(point, roads) {
     let best;
-    for (let i=1;i<route.length;i++) {
-      const [x,z]=route[i-1],[endX,endZ]=route[i];
-      const dx=endX-x,dz=endZ-z;
-      const t=Math.max(0,Math.min(1,((point.x-x)*dx+(point.z-z)*dz)/(dx*dx+dz*dz||1)));
-      const candidate={x:x+t*dx,z:z+t*dz,index:i,progress:i-1+t};
-      const distance=between(point,candidate);
-      if (!best || distance < best.distance) best={...candidate,distance};
-    }
+    roads.forEach((road,index)=>{
+      const p=project(point,road);
+      if(!best||p.distance<best.distance)best={...p,index};
+    });
     return best;
   }
-  function connectorFor(site) {
-    const edge={x:site.x,z:site.z+site.depth/2+1.35};
-    const x=Math.max(visitorRoute[0][0],Math.min(visitorRoute[visitorRoute.length-1][0],edge.x));
-    const index=Math.max(1,visitorRoute.findIndex(node=>node[0]>=x));
-    const [ax,az]=visitorRoute[index-1], [bx,bz]=visitorRoute[index];
-    const junction={x,z:az+(bz-az)*(x-ax)/(bx-ax),index};
-    return {junction,edge};
+  function roadDistance(world,point) {
+    return nearestRoad(point,parkRoads(world))?.distance ?? Infinity;
   }
-  function habitatConnector(world, key) {
-    const site=placement(world,key);
-    return site ? connectorFor(site) : null;
+  function arcToSite(roads,site) {
+    if(!site)return null;
+    if(!site.width)return nearestRoad(site,roads);
+    const left=site.x-site.width/2,right=site.x+site.width/2,near=site.z+site.depth/2,far=site.z-site.depth/2;
+    const sides=segments([[left,near],[right,near],[right,far],[left,far],[left,near]]);
+    let best;
+    roads.forEach((road,index)=>{
+      for(const side of sides){
+        const hits=side.map(([x,z])=>project({x,z},road));
+        for(const [x,z] of road)hits.push({x,z,distance:project({x,z},side).distance});
+        for(const hit of hits)if(!best||hit.distance<best.distance)best={...hit,index};
+      }
+    });
+    return best;
   }
-  function connectorCrosses(link,rect) {
-    const {edge,junction}=link, n=Math.max(1,Math.ceil(between(edge,junction)*2));
-    for(let i=0;i<=n;i++){
-      const t=i/n,x=edge.x+(junction.x-edge.x)*t,z=edge.z+(junction.z-edge.z)*t;
-      if(Math.abs(x-rect.x)<rect.width/2+.92 && Math.abs(z-rect.z)<rect.depth/2+.92)return true;
+  const routeCache=new WeakMap();
+  function navigation(world) {
+    const roads=parkRoads(world);
+    const cached=routeCache.get(world);
+    if(cached?.roads===roads&&cached.layout===world.layout)return cached;
+    const cuts=roads.map(()=>[0,1]);
+    const split=(a,b)=>{
+      const [p,q]=roads[a],[r,s]=roads[b];
+      const v=[q[0]-p[0],q[1]-p[1]],w=[s[0]-r[0],s[1]-r[1]],o=[r[0]-p[0],r[1]-p[1]];
+      const cross=(x,y)=>x[0]*y[1]-x[1]*y[0];
+      const det=cross(v,w);
+      if(Math.abs(det)>1e-8){
+        const t=cross(o,w)/det,u=cross(o,v)/det;
+        if(t>=0&&t<=1&&u>=0&&u<=1){cuts[a].push(t);cuts[b].push(u);}
+      }else if(Math.abs(cross(o,v))<1e-8){
+        for(const [road,points] of [[a,roads[b]],[b,roads[a]]]){
+          for(const [x,z] of points){
+            const hit=project({x,z},roads[road]);
+            if(hit.distance<1e-6)cuts[road].push(hit.t);
+          }
+        }
+      }
+    };
+    for(let i=0;i<roads.length;i++)for(let j=i+1;j<roads.length;j++)split(i,j);
+    const gate=nearestRoad(entry(world),roads);
+    if(gate?.distance<=2.25)cuts[gate.index].push(gate.t);
+    const nodes=new Map();
+    const key=(x,z)=>Math.round(x*1e5)+","+Math.round(z*1e5);
+    function node(x,z){
+      const id=key(x,z);
+      if(!nodes.has(id))nodes.set(id,{point:[x,z],edges:new Set()});
+      return nodes.get(id);
     }
-    return false;
+    const roadNodes=roads.map(([a,b],i)=>{
+      const points=cuts[i].sort((x,y)=>x-y).map(t=>node(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t));
+      for(let j=1;j<points.length;j++){
+        if(points[j]===points[j-1])continue;
+        points[j-1].edges.add(points[j]);points[j].edges.add(points[j-1]);
+      }
+      return points;
+    });
+    const first=gate?.distance<=2.25 ? nodes.get(key(gate.x,gate.z)) : null;
+    const parents=new Map(first?[[first,null]]:[]), queue=first?[first]:[];
+    for(let i=0;i<queue.length;i++)for(const target of queue[i].edges){
+      if(!parents.has(target)){parents.set(target,queue[i]);queue.push(target);}
+    }
+    const active=roads.filter((_,i)=>roadNodes[i].some(n=>parents.has(n)));
+    const routes={};
+    for(const [species,definition] of Object.entries(speciesInfo)){
+      const hit=arcToSite(active,placement(world,definition.pen));
+      if(!hit||hit.distance>3.1)continue;
+      const road=active[hit.index],index=roads.indexOf(road);
+      const n=roadNodes[index].reduce((a,b)=>Math.hypot(b.point[0]-hit.x,b.point[1]-hit.z)<Math.hypot(a.point[0]-hit.x,a.point[1]-hit.z)?b:a);
+      const outbound=[[hit.x,hit.z]];
+      for(let p=n;p;p=parents.get(p))outbound.unshift(p.point);
+      const e=entry(world);
+      outbound.unshift([e.x,e.z]);
+      const unique=outbound.filter((p,i)=>!i||Math.hypot(p[0]-outbound[i-1][0],p[1]-outbound[i-1][1])>.001);
+      if(unique.length>=2)routes[species]=[...unique,...unique.slice(0,-1).reverse()];
+    }
+    const value={roads,layout:world.layout,active,routes,gate};
+    routeCache.set(world,value);
+    return value;
   }
-  function guestRoute(world, stego) {
-    const connector=habitatConnector(world,stego?"stegoFence":"fence");
-    if (!connector) return visitorRoute;
-    const {junction,edge}=connector;
-    const join=[junction.x,junction.z];
-    return [...visitorRoute.slice(0,junction.index),join,[edge.x,edge.z],join,...visitorRoute.slice(junction.index)];
+  function guestRoute(world,species) {
+    return navigation(world).routes[species===true?"stego":species===false?"tric":species] ?? [];
+  }
+  function roadPrice(world,a,b) { return world.admittedVisitors ? Math.ceil(between(a,b)) : 0; }
+  function roadError(world,a,b) {
+    if(!a||!b)return "Wähle Start und Ende auf dem Parkplan.";
+    if(![a.x,a.z,b.x,b.z].every(Number.isFinite)||between(a,b)<1)return "Der Weg muss mindestens einen Meter lang sein.";
+    if([a,b].some(p=>p.x<planBounds.left+1||p.x>planBounds.right-1||p.z<planBounds.top+1||p.z>planBounds.bottom-1))
+      return "Der Weg muss auf der Parkfläche bleiben.";
+    const blocked=[{...caveEntrance,width:5.2,depth:5.2},
+      ...Object.keys(fixedSites).filter(key=>key!=="gate").map(key=>placement(world,key)).filter(Boolean),...world.decorations];
+    const length=between(a,b), steps=Math.ceil(length/.4);
+    for(let i=0;i<=steps;i++){
+      const x=a.x+(b.x-a.x)*i/steps,z=a.z+(b.z-a.z)*i/steps;
+      if(blocked.some(p=>Math.abs(p.x-x)<(p.width??2.3)/2+.82&&Math.abs(p.z-z)<(p.depth??1.6)/2+.82))
+        return "Der Weg muss an Gehegen, Gebäuden und der Höhle vorbeiführen.";
+    }
+    const close=(p,q)=>Math.hypot(p[0]-q.x,p[1]-q.z)<.01;
+    if(parkRoads(world).some(([p,q])=>(close(p,a)&&close(q,b))||(close(q,a)&&close(p,b))))return "Diesen Weg gibt es bereits.";
+    if(world.cash<roadPrice(world,a,b))return "Dafür fehlt Geld.";
+    return "";
+  }
+  function buildRoad(world,a,b) {
+    if(world.area!=="park"||world.notes!==observations.length||roadError(world,a,b))return false;
+    world.cash-=roadPrice(world,a,b);
+    world.roads=[...parkRoads(world),[[a.x,a.z],[b.x,b.z]]];
+    return true;
+  }
+  function removeRoad(world,index) {
+    if(world.area!=="park"||!Number.isInteger(index)||!parkRoads(world)[index])return false;
+    world.roads=parkRoads(world).filter((_,i)=>i!==index);
+    return true;
   }
   function placementError(world,key,site) {
     if (!site || !Number.isFinite(site.x) || !Number.isFinite(site.z)) return "Wähle zuerst einen Platz auf dem Parkplan.";
+    const fixture=fixtures[key];
+    if(fixture){
+      const pen=placement(world,fixture.pen);
+      if(!pen)return "Baue zuerst das dazugehörige Gehege.";
+      const shape=mapFootprint(world,key,site);
+      if(Math.abs(site.x-pen.x)+shape.width/2>pen.width/2 ||
+         Math.abs(site.z-pen.z)+shape.depth/2>pen.depth/2)return "Wähle einen Platz innerhalb des Geheges.";
+      for(const [other,details] of Object.entries(fixtures)){
+        if(other===key||details.pen!==fixture.pen)continue;
+        const built=placement(world,other);
+        if(!built)continue;
+        const area=mapFootprint(world,other,built);
+        if(Math.abs(area.x-site.x)<(area.width+shape.width)/2+.2&&Math.abs(area.z-site.z)<(area.depth+shape.depth)/2+.2)
+          return "Dort ist im Gehege bereits etwas gebaut.";
+      }
+      return "";
+    }
     const habitat=habitatKeys.includes(key);
     if (habitat && (!Number.isFinite(site.width) || !Number.isFinite(site.depth) ||
         site.width<12 || site.width>24 || site.depth<10 || site.depth>20)) return "Wähle eine passende Gehegegröße.";
@@ -278,23 +524,28 @@
     const overlap=(other,w,d,pad=0)=>Math.abs(other.x-site.x)<halfWidth+w+pad &&
       Math.abs(other.z-site.z)<halfDepth+d+pad;
     if (overlap(caveEntrance,2.6,2.6,.6)) return "Der Höhleneingang muss frei bleiben.";
-    if (habitat && site.z+halfDepth>5.5) return "Baue Gehege oberhalb des Besucherwegs.";
-    if (habitat) {
-      const link=connectorFor(site);
-      if (connectorCrosses(link,{...caveEntrance,width:4,depth:4}))
-        return "Der Weg vom Gehege zum Besuchersteg muss den Höhleneingang freilassen.";
-      for(const otherKey of habitatKeys){
-        if(otherKey===key)continue;
-        const other=placement(world,otherKey);
-        if(other && (connectorCrosses(link,other)||connectorCrosses(connectorFor(other),site)))
-          return "Die Aussichtspunkte brauchen einen freien Weg zum Besuchersteg.";
+    if(habitat&&world.buildings[key]){
+      for(const [name,details] of Object.entries(fixtures)){
+        const old=placement(world,name);
+        if(details.pen!==key||!old)continue;
+        const previous=placement(world,key),size=mapFootprint(world,name,old);
+        const width=name==="water"?details.width*site.width/24:size.width;
+        const depth=name==="water"?details.depth*site.depth/15.5:size.depth;
+        if(Math.abs(old.x-previous.x)*site.width/previous.width+width/2>site.width/2 ||
+           Math.abs(old.z-previous.z)*site.depth/previous.depth+depth/2>site.depth/2)
+          return "Beim Verkleinern muss Platz für die Ausstattung im Gehege bleiben.";
       }
     }
-    if (["snack","souvenir","bench","deck"].includes(key)) {
-      const distance=nearestPath(site).distance;
-      if (distance<1.6 || distance>3.1) return "Der Platz muss neben einem Besucherweg liegen.";
+    if(key!=="gate"){
+      for(const [a,b] of parkRoads(world)){
+        const n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])*2));
+        for(let i=0;i<=n;i++){
+          const x=a[0]+(b[0]-a[0])*i/n,z=a[1]+(b[1]-a[1])*i/n;
+          if(Math.abs(site.x-x)<halfWidth+.82&&Math.abs(site.z-z)<halfDepth+.82)
+            return "Halte den gebauten Weg frei.";
+        }
+      }
     }
-    if (key==="tree" && nearestPath(site).distance<1.7) return "Halte den Besucherweg frei.";
     for (const kind of Object.keys(fixedSites)) {
       if (kind===key) continue;
       const existing=placement(world,kind);
@@ -309,11 +560,12 @@
   function canBuild(world,key) {
     if (Object.hasOwn(decor,key)) return world.area==="park" && world.buildings.gate && world.cash>=decor[key].cost;
     return Object.hasOwn(buildings,key) && unlocked(world,key) &&
-      (world.buildings[key] ? Object.hasOwn(fixedSites,key) : world.cash>=buildings[key].cost);
+      (!fixtures[key]||Boolean(placement(world,fixtures[key].pen))) &&
+      (world.buildings[key] ? isPlaceable(key) : world.cash>=buildings[key].cost);
   }
   function build(world, key, site) {
     if (!canBuild(world,key)) return false;
-    const choice = Object.hasOwn(fixedSites,key) || Object.hasOwn(decor,key);
+    const choice = isPlaceable(key);
     if (choice && placementError(world,key,site)) return false;
     if (Object.hasOwn(decor,key)) {
       world.cash -= decor[key].cost;
@@ -321,7 +573,11 @@
       return true;
     }
     if (!world.buildings[key]) world.cash -= buildings[key].cost;
-    if (choice) world.layout[key] = {...site};
+    if(choice){
+      const parent=fixtures[key]&&placement(world,fixtures[key].pen);
+      const saved=parent?{u:(site.x-parent.x)/parent.width,v:(site.z-parent.z)/parent.depth}:{...site};
+      world.layout={...world.layout,[key]:saved};
+    }
     world.buildings[key] = true;
     if (key === "gate") world.nextVisit = world.clock + 1;
     return true;
@@ -333,44 +589,71 @@
     world.cash+=goal.reward;
     return true;
   }
-  function ready(world, stegosaurus = false) {
-    const complete = stegosaurus ? world.stego.notes === stegoNotes.length : world.notes === observations.length;
-    return world.area === "park" && complete &&
-      (stegosaurus ? stegoEssentials : essentials).every(key => world.buildings[key]);
+  function ready(world, id = "tric") {
+    id=speciesId(id);
+    const rule=speciesInfo[id];
+    return world.area==="park" && herd(world,id).notes===rule.notes.length && rule.needs.every(key=>world.buildings[key]);
   }
-  function admit(world, stegosaurus = false) {
-    const herd = stegosaurus ? world.stego : world;
-    if (herd.admitted || !ready(world, stegosaurus)) return false;
-    herd.admitted = true;
-    herd.feed = 100;
+  function admit(world, id = "tric") {
+    id=speciesId(id);
+    const animals=herd(world,id);
+    if(animals.admitted||!ready(world,id))return false;
+    animals.admitted=true;
+    animals.feed=100;
     return true;
   }
-  function feed(world, stegosaurus = false) {
-    const herd = stegosaurus ? world.stego : world;
-    const cost = stegosaurus ? 12 : 10;
-    if (world.area !== "park" || !herd.admitted || herd.feed >= 90 || world.cash < cost) return false;
-    world.cash -= cost;
-    herd.feed = 100;
+  function feed(world, id = "tric", automatic=false) {
+    id=speciesId(id);
+    const animals=herd(world,id),cost=speciesInfo[id].feed;
+    if((!automatic&&world.area!=="park")||!animals.admitted||animals.feed>=90||world.cash<cost)return false;
+    world.cash-=cost;
+    world.expenses.food+=cost;
+    animals.feed=100;
     return true;
+  }
+  function setKeeper(world,id,on) {
+    if(world.area!=="park"||!speciesInfo[id]||!herd(world,id).admitted||Boolean(world.keepers[id])===on)return false;
+    if(on){
+      if(world.cash<keeperWage)return false;
+      world.cash-=keeperWage;
+      world.expenses.wages+=keeperWage;
+    }
+    world.keepers[id]=on;
+    return true;
+  }
+  function payCosts(world,events) {
+    const maintenance=world.admittedVisitors&&world.buildings.gate?6+Math.floor(world.roads.length/4)+
+      Number(Boolean(world.buildings.snack))*3+Number(Boolean(world.buildings.souvenir))*3:0;
+    const paid=Math.min(world.cash,maintenance);
+    world.cash-=paid;
+    world.expenses.park+=paid;
+    if(paid<maintenance)events.push("Die Parkkasse reicht gerade nicht für den Unterhalt.");
+    for(const id of Object.keys(speciesInfo)){
+      if(!world.keepers[id])continue;
+      if(world.cash<keeperWage){
+        world.keepers[id]=false;
+        events.push("Der Pfleger für "+speciesInfo[id].name+" hat aufgehört. Sein Gehalt fehlt.");
+        continue;
+      }
+      world.cash-=keeperWage;
+      world.expenses.wages+=keeperWage;
+      if(herd(world,id).feed<=65&&!feed(world,id,true))events.push("Der Pfleger braucht Geld für neues Futter.");
+    }
   }
   function canWalkVisitor(world, point) {
-    if (nearestPath(point).distance <= 1.52) return true;
-    return habitatKeys.some(key=>{
-      const link=habitatConnector(world,key);
-      if (!link) return false;
-      const {junction,edge}=link;
-      const dx=edge.x-junction.x,dz=edge.z-junction.z;
-      const t=Math.max(0,Math.min(1,((point.x-junction.x)*dx+(point.z-junction.z)*dz)/(dx*dx+dz*dz||1)));
-      return Math.hypot(point.x-junction.x-t*dx,point.z-junction.z-t*dz)<=1.11;
-    });
+    const e=entry(world),net=navigation(world);
+    if (between(e,point)<=1.58) return true;
+    if(net.gate?.distance<=2.25 && project(point,[[e.x,e.z],[net.gate.x,net.gate.z]]).distance<=1.05)return true;
+    return (nearestRoad(point,net.active)?.distance ?? Infinity)<=1.52;
   }
   function guestShop(world, position) {
     let nearest, limit=3.35;
     for (const key of Object.keys(shops)) {
       const stand=placement(world,key);
-      if (!stand) continue;
+      const access=stand&&nearestRoad(stand,navigation(world).active);
+      if (!access || access.distance>3.35) continue;
       const distance=between(position,stand);
-      if (distance<=limit && canInteract(position,nearestPath(stand))) {
+      if (distance<=limit && canInteract(position,access)) {
         nearest=key;
         limit=distance;
       }
@@ -385,60 +668,54 @@
     return item.name;
   }
   function advance(world, seconds = 1) {
-    const events = [];
-    const purchaseTimes = (world.buildings.snack || world.buildings.souvenir) ? [false,true].map(stego=>{
-      const route=guestRoute(world,stego);
-      return ["snack","souvenir"].map(key=>{
-        const site=placement(world,key);
-        return site ? Math.max(1,Math.min(24,Math.round(25*nearestPath(site,route).progress/(route.length-1)))) : -1;
-      });
-    }) : null;
-    for (let second = 0; second < seconds; second++) {
+    const events=[];
+    const net=navigation(world);
+    const open=Object.keys(speciesInfo).filter(id=>herd(world,id).admitted&&net.routes[id]);
+    const purchaseTimes=Object.fromEntries(Object.entries(net.routes).map(([id,route])=>[id,["snack","souvenir"].map(key=>{
+      const site=placement(world,key), access=site&&nearestRoad(site,segments(route));
+      return access&&access.distance<=3.35 ? Math.max(1,Math.min(24,Math.round(25*(access.index+access.t)/(route.length-1)))) : -1;
+    })]));
+    for(let second=0;second<seconds;second++){
       world.clock++;
-      for (const [herd, species, careTime] of [[world, "Triceratops", 16], [world.stego, "Stegosaurus", 20]]) {
-        if (!herd.admitted) continue;
-        if (world.clock % 2 === 0) {
-          herd.feed = Math.max(0, herd.feed - 2);
-          if (herd.feed === 32) events.push(species + " · Der Futtervorrat wird knapp.");
+      for(const [id,rule] of Object.entries(speciesInfo)){
+        const animals=herd(world,id);
+        if(!animals.admitted)continue;
+        if(world.clock%2===0){
+          animals.feed=Math.max(0,animals.feed-2);
+          if(animals.feed===32)events.push(rule.name+" · Der Futtervorrat wird knapp.");
         }
-        if (!herd.young && herd.feed >= 45 && ++herd.care >= careTime) {
-          herd.young = true;
-          events.push("Ein " + species + " ist geschlüpft!");
-        }
-      }
-      if (purchaseTimes) {
-        for (const visitor of world.visitors) {
-          const age = world.clock - visitor.entered;
-          const [snack,souvenir] = purchaseTimes[Number(Boolean(visitor.stego))];
-          let sale = 0;
-          if (age === snack && visitor.id % 2 === 0 && !visitor.boughtSnack) {
-            visitor.boughtSnack = true;
-            sale += 4;
-          }
-          if (age === souvenir && visitor.id % 3 === 0 && !visitor.boughtSouvenir) {
-            visitor.boughtSouvenir = true;
-            sale += 8;
-          }
-          world.shopIncome += sale;
-          world.cash += sale;
+        if(!animals.young&&animals.feed>=45&&++animals.care>=rule.care){
+          animals.young=true;
+          events.push("Ein "+rule.name+" ist geschlüpft!");
         }
       }
-      world.visitors = world.visitors.filter(v => world.clock - v.entered < 25);
-      if (world.buildings.gate && world.clock >= world.nextVisit) {
-        const capacity = (world.buildings.deck ? 13 : 9) + (world.stego.admitted ? 7 : 0);
-        const interval = world.stego.admitted ? 1 : world.buildings.deck ? 2 : 3;
-        world.nextVisit = world.clock + interval;
-        if (world.visitors.length < capacity) {
-          world.visitors.push({ id: ++world.admittedVisitors, entered: world.clock, stego: world.stego.admitted && world.admittedVisitors % 2 === 0 });
-          world.income += 12;
-          world.cash += 12;
-          if (world.admittedVisitors === 1) events.push("Die ersten Besucher sind da! +12 € Eintritt");
+      if(world.clock%upkeepPeriod===0)payCosts(world,events);
+      for(const visitor of world.visitors){
+        const id=visitor.species??(visitor.stego?"stego":"tric");
+        const [snack,souvenir]=purchaseTimes[id]??[];
+        const age=world.clock-visitor.entered;
+        let sale=0;
+        if(age===snack&&visitor.id%2===0&&!visitor.boughtSnack){visitor.boughtSnack=true;sale+=4;}
+        if(age===souvenir&&visitor.id%3===0&&!visitor.boughtSouvenir){visitor.boughtSouvenir=true;sale+=8;}
+        world.shopIncome+=sale;
+        world.cash+=sale;
+      }
+      world.visitors=world.visitors.filter(v=>world.clock-v.entered<25);
+      if(world.buildings.gate&&open.length&&world.clock>=world.nextVisit){
+        world.nextVisit=world.clock+Math.max(1,4-open.length);
+        if(world.visitors.length<8+3*open.length+(world.buildings.deck?3:0)){
+          const id=++world.admittedVisitors,species=open[(id-1)%open.length];
+          world.visitors.push({id,entered:world.clock,species,stego:species==="stego"});
+          const ticketPrice=baseTicketPrice+Math.max(0,open.length-2);
+          world.income+=ticketPrice;
+          world.cash+=ticketPrice;
+          if(id===1)events.push("Die ersten Besucher sind da! +"+ticketPrice+" € Eintritt");
         }
       }
     }
     return [...new Set(events)];
   }
-  const api = { sites, observations, stegoNotes, fernTrail, visitorRoute, guestRoute, visitorEntry, shops, canWalkVisitor, guestShop, guestPurchase, buildings, essentials, stegoEssentials, planBounds, habitatKeys, fixedSites, decor, parkGoals, placement, positionInPen, habitatConnector, placementError, canBuild, claimGoal, exploring, expedition, countDinos, newWorld, load, save, objective,
+  const api = { sites, deepAreas, speciesInfo, herd, keeperWage, upkeepPeriod, setKeeper, navigation, observations, stegoNotes, fernTrail, visitorRoute, guestRoute, visitorEntry, entry, parkRoads, nearestRoad, roadDistance, roadPrice, roadError, buildRoad, removeRoad, shops, canWalkVisitor, guestShop, guestPurchase, buildings, essentials, stegoEssentials, planBounds, habitatKeys, fixedSites, decor, parkGoals, placement, positionInPen, fixtures, isPlaceable, mapFootprint, placementError, canBuild, claimGoal, exploring, expedition, countDinos, newWorld, load, save, objective,
     interact, canInteract, between, unlocked, build, ready, admit, feed, advance };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.DinoWorld = api;

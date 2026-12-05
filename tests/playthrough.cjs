@@ -55,18 +55,30 @@ async function playthrough() {
     check(button&&!button.disabled, "Action unavailable: "+prefix);
     button.click();
   };
-  function place(key,point){
+  function tapPlan(point){
     const map=document.querySelector(".park-plan");
-    check(map,"Park plan did not open for "+key);
+    check(map,"Park plan did not open");
     const rect=map.getBoundingClientRect(),b=World.planBounds;
     map.dispatchEvent(new MouseEvent("click",{bubbles:true,
       clientX:rect.left+(point.x-b.left)/(b.right-b.left)*rect.width,
       clientY:rect.top+(point.z-b.top)/(b.bottom-b.top)*rect.height}));
-    const confirm=[...document.querySelectorAll("#panel-content button")].find(button=>button.textContent.startsWith("Hier"));
+  }
+  const confirmPlan = prefix => [...document.querySelectorAll("#panel-content button.primary")].find(button=>button.textContent.startsWith(prefix));
+  function road(a,b){
+    choose("Weg bauen");
+    tapPlan(a);
+    tapPlan(b);
+    const confirm=confirmPlan("Weg bauen");
+    check(confirm&&!confirm.disabled,"Invalid test road: "+document.querySelector("#panel-content [aria-live]").textContent);
+    confirm.click();
+  }
+  function place(key,point){
+    tapPlan(point);
+    const confirm=confirmPlan("Hier");
     check(confirm&&!confirm.disabled,"Invalid test placement: "+key+" "+document.querySelector("#panel-content [aria-live]").textContent);
     confirm.click();
     const saved=Object.hasOwn(World.decor,key) ? world.decorations.find(item=>item.kind===key&&item.x===point.x&&item.z===point.z) : World.placement(world,key);
-    check(saved?.x===point.x&&saved?.z===point.z,"Position not saved for "+key);
+    check(saved && World.between(saved,point)<.001,"Position not saved for "+key);
   }
   await until(() => typeof renderer !== "undefined" && Boolean(renderer), "Renderer unavailable", 25000);
   check(renderer.gl.getError() === renderer.gl.NO_ERROR, "Initial WebGL error");
@@ -84,14 +96,22 @@ async function playthrough() {
   place("fence",{x:-11,z:-4});
   check(World.placement(world,"fence").width===18,"Picked habitat size not saved");
   choose("Wasserstelle anlegen");
+  place("water",{x:-9,z:-5});
   choose("Futterplätze bauen");
+  place("food",{x:-17,z:-2});
   choose("Rückzugsort einrichten");
+  place("refuge",{x:-15,z:-7});
   choose("Triceratops aufnehmen");
   await until(() => !panel.open, "Admission did not close the build menu");
   tap("build-open");
-  choose("Park öffnen");
+  choose("Parkeingang bauen");
+  const gate={x:-20,z:11};
+  place("gate",gate);
+  road(gate,{x:-12,z:8});
+  road({x:-12,z:8},{x:23,z:8});
+  road({x:-11,z:8},{x:-11,z:4});
   tap("panel-close");
-  await until(()=>world.visitors.length>0&&world.income>=12,"No paying visitors");
+  await until(()=>world.visitors.length>0&&world.income>=8,"No paying visitors");
   await until(()=>world.young,"No hatchling",28000);
   check(id("dino-count").textContent==="3 Dinos","Dinosaur counter incorrect");
   check(renderer.gl.getError() === renderer.gl.NO_ERROR, "WebGL error during play");
@@ -122,42 +142,50 @@ async function playthrough() {
   check(world.area==="park" && world.stego.notes===3,"Stegosaurus observations were not retained");
 
   // Advance the game's normal ticket sales so the device test can focus on the new controls.
-  World.advance(world,40);
+  World.advance(world,150);
   gameTime=world.clock;
   tap("build-open");
   choose("Stegosaurus-Gehege bauen");
   place("stegoFence",{x:20,z:-9});
-  for(const name of ["Stegosaurus-Tränke bauen","Farnbeet anlegen","Schattenhain anlegen"])choose(name);
+  choose("Stegosaurus-Tränke bauen");
+  place("stegoWater",{x:23,z:-11});
+  choose("Farnbeet anlegen");
+  place("stegoFood",{x:15,z:-6});
+  choose("Schattenhain anlegen");
+  place("stegoRefuge",{x:16,z:-12});
+  road({x:20,z:8},{x:20,z:-1});
   choose("Stegosaurus aufnehmen");
   await until(()=>!panel.open,"Second admission did not close the build menu");
-  await until(()=>world.visitors.length>=14 && world.visitors.some(visitor=>visitor.stego),
+  await until(()=>world.visitors.length>=11 && world.visitors.some(visitor=>visitor.stego),
     "Expansion did not attract more visitors",28000);
   await until(()=>world.stego.young,"No Stegosaurus hatchling",33000);
   check(id("dino-count").textContent==="6 Dinos","Expanded dinosaur counter incorrect");
   check(renderer.gl.getError()===renderer.gl.NO_ERROR,"WebGL error in the expanded park");
-  World.advance(world,12);
+  World.advance(world,65);
   gameTime=world.clock;
   tap("build-open");
   choose("Imbiss bauen");
-  place("snack",{x:-12,z:10});
+  place("snack",{x:-9,z:11});
   choose("Souvenirstand bauen");
-  place("souvenir",{x:2,z:10});
+  place("souvenir",{x:2,z:11});
   choose("Bank aufstellen");
-  place("bench",{x:-4,z:9.5});
+  place("bench",{x:-4,z:10.5});
   tap("panel-close");
   tap("menu-open");
   const guestButton=[...document.querySelectorAll(".world-row button")].find(button=>button.getAttribute("aria-label")==="Farnwald besuchen");
   check(guestButton,"Visitor entrance not in the world menu");
   guestButton.click();
-  check(visit && visit.position.x===World.visitorEntry.x && visit.position.z===World.visitorEntry.z,
+  check(visit && World.between(visit.position,World.entry(world))===0,
     "Visitor must enter at the park gate");
   check(!id("build-open").hidden && id("build-open").textContent==="Park gestalten","Children need a way to enter build mode from their visit");
-  await travelToObjective({...World.shops.snack,description:"Imbiss"});
+  for(const [x,z] of [[-12,8],[-9,8.75]])await walkTo({x,z},.45);
+  await until(()=>!id("interact").hidden,"Imbiss unreachable");
+  tap("interact");
   choose("Apfelsaft");
   check(visit.wallet===18,"Snack purchase did not use visitor money");
   tap("panel-close");
   // Move along the boardwalk bend instead of cutting through the grass.
-  for(const [x,z] of [[-12,8],[-6,7.3],[2,7.55]])await walkTo({x,z},.35);
+  for(const [x,z] of [[-6,8],[2,8.7]])await walkTo({x,z},.35);
   await until(()=>!id("interact").hidden,"Souvenir shop unreachable");
   tap("interact");
   choose("Dino-Postkarte");
@@ -167,6 +195,37 @@ async function playthrough() {
   const expanded=World.load(saveStorage).worlds.find(slot=>slot.id===originalId);
   check(expanded?.young && expanded.stego.young,"Both families must be saved");
   [...document.querySelectorAll(".world-entry")].find(node=>node.textContent.includes("Farnwald")).click();
+  tap("build-open");
+  choose("Tierpflege und Kasse");
+  choose("Pfleger für Triceratops einstellen");
+  const oldFoodSpend=world.expenses.food;
+  World.advance(world,World.upkeepPeriod);
+  gameTime=world.clock;
+  check(world.keepers.tric&&world.expenses.food>oldFoodSpend,"Keeper did not buy food");
+  tap("panel-close");
+  // Reuse the known entrance and shortcuts in the test, then walk both new routes.
+  function reachKnownPassage(){
+    Object.assign(position(),World.objective(world));
+    interact();
+  }
+  async function expedition(kit,title,knownPassages,area,clues,returns){
+    World.advance(world,190);
+    gameTime=world.clock;
+    tap("build-open");
+    choose(kit);
+    choose(title);
+    for(let i=0;i<knownPassages;i++)reachKnownPassage();
+    for(let i=0;i<clues;i++)await travelToObjective();
+    check(world.area===area,"Failed to find "+area);
+    await until(()=>sceneKey===area&&!id("marker").hidden,"Hidden first observation in "+area);
+    for(let i=0;i<3;i++)await travelToObjective();
+    for(let i=0;i<returns;i++)await travelToObjective();
+    check(world.area==="park","Failed to return to the park from "+area);
+  }
+  await expedition("Expeditionslampen kaufen","Expedition in die Basaltkammer",2,"basalt",2,3);
+  await expedition("Erkundungsausrüstung kaufen","Expedition in die Nebelsenke",3,"mist",2,4);
+  check(world.ankylo.notes===3&&world.para.notes===3,"Deep discoveries missing from the field book");
+  check(renderer.gl.getError()===renderer.gl.NO_ERROR,"WebGL error on the new routes");
   return { dinosaurs:World.countDinos(world), paidVisitors:world.admittedVisitors,
     visitorsInPark:world.visitors.length, income:world.income, savedWorlds:2 };
 }
