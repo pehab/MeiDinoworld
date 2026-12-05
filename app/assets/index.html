@@ -36,11 +36,12 @@
           <div class="stats">
             <span id="cash" aria-label="Parkkasse"></span><span id="guest-count" aria-label="Besucher"></span>
             <span id="dino-count" aria-label="Dinosaurier"></span>
+            <span id="tour-progress" hidden></span>
           </div>
         </div>
         <button id="menu-open" class="glass" type="button">Welten</button>
       </header>
-      <div id="objective" class="glass" hidden><span id="direction" aria-hidden="true">↑</span><div><strong id="objective-title"></strong><small id="distance"></small></div></div>
+      <div id="objective" class="glass" hidden><span id="direction" aria-hidden="true">↑</span><div><strong><span id="clue-icon" aria-hidden="true" hidden></span> <span id="objective-title"></span></strong><small id="distance"></small></div><button id="show-hint" type="button" class="quiet icon-button" aria-label="Hinweis zeigen" hidden>?</button></div>
       <div id="notice" role="status" hidden></div>
       <div id="movement" aria-label="Figur steuern" hidden>
         <button type="button" data-move="up" aria-label="Vorwärts">↑</button>

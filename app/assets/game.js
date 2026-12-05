@@ -22,6 +22,7 @@ let slots, world, renderer, gameTime = 0, accumulator = 0, last = 0, lastEntitie
 let orbit = 0, pitch = 0, zoom = 1, angle = 3.14, drag, toastTimer;
 let sceneDirty = true, sceneKey = "", cameraDirty = true, panelMode = "", near = false, recovering = false;
 let contextLost = false, previousFrame = null, wasMoving = false, lastWildlife = null;
+let shownHint = null;
 let visit = null, pendingAutosave = false, lastSaveClock = 0, lastDraw = 0, planChoice = null;
 
 function loadSlots() {
@@ -72,6 +73,7 @@ function renderMenu() {
   $("world-name").placeholder = slots.worlds.length ? "Weitere Welt" : "z. B. Farnwald";
 }
 function resetCamera() {
+  shownHint = null;
   orbit = 0;
   pitch = 0;
   zoom = 1;
@@ -131,6 +133,9 @@ function updateHud() {
   $("cash").setAttribute("aria-label", visit ? "Besucherguthaben" : "Parkkasse");
   $("guest-count").textContent = world.visitors.length + " Besucher";
   $("dino-count").textContent = World.countDinos(world) + " Dinos";
+  const remaining=world.tours.started===null?0:Math.max(1,World.tourDuration-(world.clock-world.tours.started));
+  $("tour-progress").hidden=!remaining||Boolean(visit)||world.area!=="park";
+  $("tour-progress").textContent=remaining?"Führung · "+remaining+" s":"";
   $("movement").hidden = !visit && !explorer();
   $("build-open").hidden = visit ? world.area !== "park" : Boolean(explorer());
   $("book-open").hidden = Boolean(visit);
@@ -142,6 +147,9 @@ function updateHud() {
   if (target) {
     $("objective-title").textContent = target.description;
     $("interact").textContent = target.label;
+    $("clue-icon").textContent = target.icon??"";
+    $("clue-icon").hidden = !target.icon;
+    $("show-hint").hidden = !target.hint;
   }
 }
 function updateObjective(frame) {
@@ -158,9 +166,12 @@ function updateObjective(frame) {
     return;
   }
   const pos = position(), distance = World.between(pos, target);
-  near = World.canInteract(pos, target);
+  near = target.step!=="cross"&&World.canInteract(pos, target);
   $("interact").hidden = !near;
-  $("distance").textContent = near ? "In Reichweite" : target.search && distance > 5 ? "Suchbereich" : Math.ceil(distance) + " m";
+  const help = Boolean(target.hint && shownHint===target.hint);
+  const searching = target.search && distance > 5 && !help;
+  $("distance").textContent = help ? target.hint : near ? "In Reichweite" : searching ? "Suchbereich" : Math.ceil(distance) + " m";
+  $("direction").style.visibility = searching && target.hint ? "hidden" : "visible";
   const f = orientation();
   const heading = Math.atan2((target.x-pos.x)*f.right[0]+(target.z-pos.z)*f.right[1],
     (target.x-pos.x)*f.front[0]+(target.z-pos.z)*f.front[1]);
@@ -172,7 +183,7 @@ function updateObjective(frame) {
   const x = (m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12]) / w;
   const y = (m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13]) / w;
   const marker = $("marker");
-  marker.hidden = (target.search && distance > 5) || w <= 0 || Math.abs(x) > .94 || Math.abs(y) > .90;
+  marker.hidden = searching || w <= 0 || Math.abs(x) > .94 || Math.abs(y) > .90;
   marker.style.left = (50 + 50 * x) + "%";
   marker.style.top = (50 - 50 * y) + "%";
 }
@@ -194,6 +205,7 @@ function interact() {
   const old = world.area;
   const message = World.interact(world);
   if (!message) return;
+  shownHint=null;
   if (old !== world.area) resetCamera();
   notice(message);
   persist();
@@ -236,7 +248,9 @@ function renderParkPlan(container) {
   panelText(container,editingRoad?"Tippe auf Start und Ende. Kreuzungen verbinden Wege miteinander." :
     removingRoad?"Tippe auf den Wegabschnitt, den du entfernen möchtest." :
     World.habitatKeys.includes(key) ? "Wähle Standort, Breite und Tiefe auf der Parkfläche." :
-    World.fixtures[key] ? "Wähle einen freien Platz innerhalb des Geheges." : "Wähle einen freien Standort. Besucher erreichen Stände über verbundene Wege.");
+    World.fixtures[key] ? "Wähle einen freien Platz innerhalb des Geheges." : key==="riverView" ?
+      "Setze den Steg neben das Iguanodon-Gehege und verbinde ihn mit dem Parkeingang." :
+      "Wähle einen freien Standort. Besucher erreichen Stände über verbundene Wege.");
   const map=document.createElement("canvas");
   map.className="park-plan";
   map.width=600;
@@ -283,7 +297,7 @@ function renderParkPlan(container) {
       const site=World.placement(world,kind);
       if(site && kind!==key)drawRect(World.mapFootprint(world,kind,site),"#6b8d95","#d0ddd4");
     }
-    for(const [kind,title] of [["gate","Eingang"],["snack","Imbiss"],["souvenir","Souvenirs"],["deck","Aussicht"]]){
+    for(const [kind,title] of [["gate","Eingang"],["snack","Imbiss"],["souvenir","Souvenirs"],["deck","Aussicht"],["riverView","Ufersteg"]]){
       const site=World.placement(world,kind);
       if (site && kind!==key) {
         drawRect(site,"#b98553","#f4db9d");
@@ -439,7 +453,7 @@ function renderPanel() {
   if (panelMode === "staff") {
     $("panel-title").textContent="Tierpflege und Kasse";
     const e=world.expenses;
-    panelText(target,"Einnahmen "+(world.income+world.shopIncome)+" € · Futter "+e.food+" € · Gehälter "+e.wages+" € · Unterhalt "+e.park+" €");
+    panelText(target,"Einnahmen "+(world.income+world.shopIncome+world.tours.income)+" € · Futter "+e.food+" € · Gehälter "+e.wages+" € · Unterhalt "+e.park+" €");
     panelText(target,"Pfleger arbeiten für "+World.keeperWage+" € je "+World.upkeepPeriod+" Spielsekunden. Futter wird zusätzlich aus der Parkkasse bezahlt.");
     for(const [id,rule] of Object.entries(World.speciesInfo))renderHerd(target,id,rule,true);
     const back=document.createElement("button");
@@ -452,14 +466,27 @@ function renderPanel() {
     $("panel-title").textContent = "Feldbuch";
     for(const [id,rule] of Object.entries(World.speciesInfo)){
       const animals=World.herd(world,id);
-      if(id!=="tric"&&!animals.trail&&!animals.notes)continue;
+      if(id!=="tric"&&!animals.notes&&(!animals.trail||id==="iguano"))continue;
       panelText(target,rule.name+" · "+animals.notes+" von "+rule.notes.length+" Beobachtungen");
-      rule.notes.forEach((note,i)=>panelText(target,i<animals.notes?note.title+" · "+note.note:"○ "+note.title));
+      rule.notes.forEach((note,i)=>panelText(target,(note.icon?note.icon+" ":"")+(i<animals.notes?note.title+" · "+note.note:"○ "+note.title)));
     }
     return;
   }
   $("panel-title").textContent = world.buildings.gate ? "Park verwalten" : "Park bauen";
   panelText(target, "Kasse " + world.cash + " € · Eintritt " + world.income + " € · Stände " + world.shopIncome + " €");
+  if(world.iguano.admitted){
+    const reason=World.tourStatus(world);
+    const running=world.tours.started!==null;
+    panelRow(target,running?"Führung läuft":"Iguanodon-Führung starten",
+      running?"Die Gruppe ist unterwegs.":reason||World.tourRevenue+" € je Führung · "+world.tours.completed+" abgeschlossen",
+      !running&&!reason,()=>{
+        if(!World.startTour(world))return;
+        panel.close();
+        lastEntities=-1;
+        changed("Die Führung beginnt am Parkeingang.");
+      });
+    if(world.tours.completed)panelText(target,"Führungen · "+world.tours.income+" €");
+  }
   if(world.buildings.gate&&!Object.keys(World.navigation(world).routes).length)
     panelText(target,"Verbinde den Eingang mit einem Weg bis ans Gehege. So kommen die ersten Besucher.");
   panelRow(target,"Weg bauen","Zeichne einen Wegabschnitt. Bis zum ersten Gast ist der Wegebau kostenlos.",true,()=>beginPlacement("road"));
@@ -472,7 +499,8 @@ function renderPanel() {
     const expeditions=[
       [1,"Zurück zur Triceratops-Höhle","Bekannter Eingang und Farnwald",true],
       [2,"Expedition in die Basaltkammer","Suche hinter dem Farnwald nach Ankylosauriern",world.buildings.lamp],
-      [3,"Expedition in die Nebelsenke","Folge dem Gang hinter der Basaltkammer",world.buildings.survey]
+      [3,"Expedition in die Nebelsenke","Folge dem Gang hinter der Basaltkammer",world.buildings.survey],
+      [4,"Spuren am Fluss suchen","Suche hinter dem Farnwald nach Fußspuren am Wasser",world.stego.notes===World.stegoNotes.length]
     ];
     for(const [depth,title,hint,enabled] of expeditions)if(enabled)panelRow(target,title,hint,true,()=>{
       if (!World.expedition(world,depth)) return;
@@ -504,6 +532,10 @@ function renderHerd(target,id,rule,staff) {
   const animals=World.herd(world,id);
   if (!staff) {
     const ready=World.ready(world,id);
+    if(id==="iguano"){
+      panelText(target, [["💧 Uferbecken","iguanoWater"],["🌿 Futter","iguanoFood"],["🌳 Schatten","iguanoRefuge"]]
+        .map(([label,key])=>label+(world.buildings[key]?" ✓":" ○")).join("  ·  "));
+    }
     panelRow(target,rule.name+" aufnehmen",ready?"Zwei ausgewachsene Tiere ziehen ein":"Benötigt Gehege, Wasser, Futter und Rückzugsort",ready,()=>{
       if(!World.admit(world,id))return;
       lastWildlife=null;
@@ -560,9 +592,14 @@ function move(seconds) {
       if (World.canWalkVisitor(world, { x: p.x, z: p.z + dz })) p.z += dz;
     }
   } else {
-    const expedition = ["cave","grove","basalt","mist"].includes(world.area);
-    p.x = clamp(p.x + dx, expedition ? -9 : World.planBounds.left, expedition ? 10 : World.planBounds.right);
-    p.z = clamp(p.z + dz, expedition ? -2.35 : World.planBounds.top, expedition ? 13 : World.planBounds.bottom);
+    const expedition = World.animalArea(world.area);
+    const next={x:clamp(p.x+dx,expedition?-9:World.planBounds.left,expedition?10:World.planBounds.right),
+      z:clamp(p.z+dz,expedition?-2.35:World.planBounds.top,expedition?13:World.planBounds.bottom)};
+    if(world.area!=="river"||World.canWalkRiver(next))Object.assign(p,next);
+    else{
+      if(World.canWalkRiver({x:next.x,z:p.z}))p.x=next.x;
+      if(World.canWalkRiver({x:p.x,z:next.z}))p.z=next.z;
+    }
   }
   angle = Math.atan2(dx,dz);
   return true;
@@ -600,7 +637,7 @@ function tick(timestamp) {
     lastEntities = -1;
     lastWildlife = null;
   }
-  const exploringAnimalArea = ["cave","grove","basalt","mist"].includes(scene);
+  const exploringAnimalArea = World.animalArea(scene);
   const parkAnimals = world && !exploringAnimalArea && World.countDinos(world)>0;
   const animalStage = herd => !herd.admitted ? 0 : herd.young ? 3 :
     herd.care >= (herd === world ? 8 : 10) ? 2 : 1;
@@ -611,7 +648,7 @@ function tick(timestamp) {
     lastWildlife = wildlifeKey;
     cameraDirty = true;
   }
-  const animate = world && (moving || (!exploringAnimalArea && world.visitors.length) || lastEntities < 0);
+  const animate = world && (moving || (!exploringAnimalArea && (world.visitors.length || world.iguano.admitted || world.tours.started!==null)) || lastEntities < 0);
   if (lastEntities < 0 || stopped || (animate && gameTime - lastEntities > .12)) {
     renderer.setEntities(movingGeometry(scene,world,gameTime,angle,moving,visit));
     lastEntities = gameTime;
@@ -637,7 +674,7 @@ function tick(timestamp) {
   cameraDirty = false;
 }
 function setZoom(next) {
-  const cave = ["cave","grove","basalt","mist"].includes(getScene());
+  const cave = World.animalArea(getScene());
   zoom = clamp(next,cave?.74:.53,cave?1.27:1.75);
   cameraDirty = true;
 }
@@ -662,6 +699,10 @@ function setupControls() {
   });
   $("menu-open").addEventListener("click",showMenu);
   $("interact").addEventListener("click",interact);
+  $("show-hint").addEventListener("click",()=>{
+    shownHint=world&&World.objective(world)?.hint;
+    if(previousFrame)updateObjective(previousFrame);
+  });
   $("guest-bag").addEventListener("click",() => openPanel("souvenirs"));
   $("book-open").addEventListener("click",() => openPanel("book"));
   $("build-open").addEventListener("click",() => {
@@ -702,7 +743,7 @@ function setupControls() {
   });
   canvas.addEventListener("pointermove",event => {
     if (drag?.id !== event.pointerId) return;
-    const cave = ["cave","grove","basalt","mist"].includes(getScene());
+    const cave = World.animalArea(getScene());
     const turnLimit = cave ? .62 : 1.62;
     orbit = clamp(orbit-(event.clientX-drag.x)*.006,-turnLimit,turnLimit);
     pitch = clamp(pitch+(event.clientY-drag.y)*.005,cave?-.17:-.55,cave?.22:.65);

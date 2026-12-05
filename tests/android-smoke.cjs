@@ -62,7 +62,8 @@ async function main() {
       await new Promise(resolve => setTimeout(resolve,50));
     const saves=World.load(saveStorage).worlds;
     const park=saves.find(save=>save.name==="Farnwald");
-    return saves.length===2 && park?.young===true && park.stego.young===true && park.souvenirs["Dino-Postkarte"]===1 && World.placement(park,"fence").width===18 && park.decorations.length===1 && park.roads.length===4 && park.ankylo.notes===3 && park.para.notes===3;
+    return saves.length===2 && park?.young===true && park.stego.young===true && park.souvenirs["Dino-Postkarte"]===1 && World.placement(park,"fence").width===18 && park.decorations.length===1 && park.roads.length===5 && park.ankylo.notes===3 && park.para.notes===3 &&
+      park.iguano.admitted && park.tours.completed===1 && park.tours.income===24;
   })()`));
   if(!reopened)throw new Error("Android saves were lost after restarting the app");
 }

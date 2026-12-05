@@ -1,8 +1,8 @@
 # MeiDinoWorld
 
-Ein offline spielbarer Dinopark für Android. Als Ranger findest du einen verborgenen Höhleneingang und beobachtest Triceratops in ihrem natürlichen Lebensraum. Derselbe Eingang führt bei weiteren Expeditionen in den Farnwald, die Basaltkammer und die Nebelsenke. Dort kannst du Stegosaurus, Ankylosaurus und Parasaurolophus entdecken.
+Ein offline spielbarer Dinopark für Android. Als Ranger findest du einen verborgenen Höhleneingang und beobachtest Triceratops in ihrem natürlichen Lebensraum. Derselbe Eingang führt bei weiteren Expeditionen in den Farnwald, die Basaltkammer und die Nebelsenke. Dort kannst du Stegosaurus, Ankylosaurus und Parasaurolophus entdecken. Vom Farnwald zweigt die Spur ins Flusstal ab. Über die Furt gelangst du zu den Iguanodons.
 
-Auf dem Parkplan platzierst du den Eingang, Wege, Gehege, Tieranlagen und Stände. Verbinde die Gehege mit dem Eingang, damit Besucher kommen und Eintritt zahlen. Über „Besuchen“ im Weltenmenü gehst du als Gast durch den Park und kaufst mit Spielgeld ein. Mit den Einnahmen kannst du Futter, Unterhalt, Pfleger und Expeditionsausrüstung bezahlen. Bei guter Versorgung bekommen die Tiere Nachwuchs.
+Auf dem Parkplan platzierst du den Eingang, Wege, Gehege, Tieranlagen und Stände. Verbinde die Gehege mit dem Eingang, damit Besucher kommen und Eintritt zahlen. Über „Besuchen“ im Weltenmenü gehst du als Gast durch den Park und kaufst mit Spielgeld ein. Mit den Einnahmen kannst du Futter, Unterhalt, Pfleger und Expeditionsausrüstung bezahlen. Bei guter Versorgung bekommen die Tiere Nachwuchs. Iguanodons wechseln im Park zwischen Uferbecken, Futter und Schatten. Ein mit dem Eingang verbundener Ufer-Aussichtssteg ermöglicht bezahlte Führungen.
 
 ## Spielen
 

@@ -226,7 +226,52 @@ async function playthrough() {
   await expedition("Erkundungsausrüstung kaufen","Expedition in die Nebelsenke",3,"mist",2,4);
   check(world.ankylo.notes===3&&world.para.notes===3,"Deep discoveries missing from the field book");
   check(renderer.gl.getError()===renderer.gl.NO_ERROR,"WebGL error on the new routes");
-  return { dinosaurs:World.countDinos(world), paidVisitors:world.admittedVisitors,
+  tap("build-open");
+  choose("Spuren am Fluss suchen");
+  reachKnownPassage(); reachKnownPassage();
+  check(world.area==="grove","The river expedition skipped the shared entrance");
+  tap("show-hint");
+  await until(()=>id("distance").textContent.includes("hellen Steinen"),"Picture clue did not open");
+  await travelToObjective();
+  await travelToObjective();
+  check(world.area==="river","The ranger did not find the river passage");
+  await until(()=>sceneKey==="river","River did not render");
+  await travelToObjective(); // Read the prints on the near bank.
+  await walkTo({x:World.riverFord.x,z:6},.35);
+  await walkTo(World.objective(world),.3);
+  check(position().z<World.riverFord.far,"The ranger could not cross through the ford");
+  for(let i=0;i<3;i++)await travelToObjective();
+  check(world.iguano.notes===3,"The Iguanodon observations were not retained");
+  await walkTo({x:World.riverFord.x,z:.7},.35);
+  await walkTo(World.objective(world),.3);
+  for(let i=0;i<3;i++)await travelToObjective();
+  check(world.area==="park","Could not return from the river");
+  tap("build-open");
+  choose("Iguanodon-Gehege bauen");
+  document.querySelector('[aria-label="Tiefe verringern"]').click();
+  document.querySelector('[aria-label="Tiefe verringern"]').click();
+  place("iguanoFence",{x:0,z:-16.5});
+  choose("Flaches Uferbecken bauen");
+  place("iguanoWater",{x:4,z:-17.5});
+  choose("Blätterbeet anlegen");
+  place("iguanoFood",{x:-4.5,z:-14});
+  choose("Schattigen Uferhain pflanzen");
+  place("iguanoRefuge",{x:-4.5,z:-18.5});
+  choose("Iguanodon aufnehmen");
+  await until(()=>!panel.open,"Iguanodon admission did not close the build menu");
+  tap("build-open");
+  const unavailable=[...document.querySelectorAll(".panel-item")].find(node=>node.textContent.includes("Iguanodon-Führung starten"));
+  check(unavailable?.disabled,"A tour could start without a viewing deck");
+  choose("Ufer-Aussichtssteg bauen");
+  place("riverView",{x:3,z:-8.5});
+  road({x:6,z:8},{x:6,z:-8.5});
+  choose("Iguanodon-Führung starten");
+  check(world.tours.started!==null,"The tour did not start");
+  await until(()=>!id("tour-progress").hidden,"Tour progress missing");
+  await until(()=>world.tours.completed===1,"Tour did not complete",39000);
+  check(world.tours.income===World.tourRevenue,"Tour income not recorded");
+  check(renderer.gl.getError()===renderer.gl.NO_ERROR,"WebGL error during Iguanodon tour");
+  return { tourIncome:world.tours.income,dinosaurs:World.countDinos(world), paidVisitors:world.admittedVisitors,
     visitorsInPark:world.visitors.length, income:world.income, savedWorlds:2 };
 }
 
