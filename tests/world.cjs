@@ -59,3 +59,37 @@ const park=vm.runInContext('geometry("park",world)',scene);
 assert.deepEqual(trail,park,"The trail camera must show the same park terrain and content");
 assert.notEqual(vm.runInContext('geometry("cave",world).length',scene),trail.length);
 console.log("Scene routing passed.");
+
+const oldWorld=JSON.parse(JSON.stringify(w));
+delete oldWorld.stego;
+g.save(storage,{worlds:[oldWorld],last:oldWorld.id});
+const migrated=g.load(storage).worlds[0];
+assert.equal(migrated.cash,oldWorld.cash);
+assert.equal(migrated.young,true);
+assert.equal(migrated.stego.admitted,false);
+assert.equal(g.expedition(migrated),true);
+assert.equal(g.exploring(migrated),true);
+assert.equal(g.expedition(migrated),false);
+assert.equal(g.build(migrated,"stegoFence"),false);
+for(const point of g.stegoNotes){
+  Object.assign(migrated.caveRanger,point);
+  assert.ok(g.interact(migrated));
+}
+Object.assign(migrated.caveRanger,g.objective(migrated));
+assert.ok(g.interact(migrated));
+assert.equal(migrated.area,"park");
+assert.equal(g.admit(migrated,true),false);
+g.advance(migrated,60);
+for(const key of g.stegoEssentials)assert.equal(g.build(migrated,key),true);
+assert.equal(g.admit(migrated,true),true);
+assert.equal(g.admit(migrated,true),false);
+g.advance(migrated,22);
+assert.equal(g.countDinos(migrated),6);
+assert.ok(migrated.visitors.length>13 && migrated.visitors.length<=20);
+assert.ok(migrated.visitors.some(visitor=>visitor.stego));
+assert.equal(g.feed(migrated,true),true);
+assert.equal(migrated.stego.feed,100);
+assert.notEqual(migrated.feed,migrated.stego.feed);
+g.save(storage,{worlds:[migrated],last:migrated.id});
+assert.equal(g.load(storage).worlds[0].stego.young,true);
+console.log("Stegosaurus progression, capacity and old saves passed.");

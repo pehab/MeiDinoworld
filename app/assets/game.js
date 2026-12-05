@@ -21,7 +21,7 @@ const keyMap = { ArrowUp:"up", w:"up", ArrowDown:"down", s:"down", ArrowLeft:"le
 let slots, world, renderer, gameTime = 0, accumulator = 0, last = 0, lastEntities = -1;
 let orbit = 0, pitch = 0, zoom = 1, angle = 3.14, drag, toastTimer;
 let sceneDirty = true, sceneKey = "", cameraDirty = true, panelMode = "", near = false, recovering = false;
-let contextLost = false, previousFrame = null, wasMoving = false;
+let contextLost = false, previousFrame = null, wasMoving = false, lastWildlife = -1;
 
 function loadSlots() {
   try {
@@ -52,7 +52,7 @@ function renderMenu() {
     const name = document.createElement("span");
     name.textContent = slot.name;
     const summary = document.createElement("small");
-    summary.textContent = slot.admitted ? (slot.young ? "3 Dinos" : "2 Dinos") : slot.notes === World.observations.length ? "Parkbau" : "Erkundung";
+    summary.textContent = slot.admitted ? (World.countDinos(slot) + " Dinos") : slot.notes === World.observations.length ? "Parkbau" : "Erkundung";
     button.append(name, summary);
     button.addEventListener("click", () => selectWorld(slot));
     list.append(button);
@@ -94,22 +94,22 @@ function showMenu() {
   renderMenu();
 }
 function explorer() {
-  return world && (world.area === "cave" || world.notes < World.observations.length);
+  return world && World.exploring(world);
 }
 function getScene() {
   if (!world) return "park";
-  if (world.area === "cave") return "cave";
-  return explorer() ? "trail" : "park";
+  if (world.area !== "park") return world.area;
+  return explorer() ? "trail" : world.buildings.stegoFence ? "expanded" : "park";
 }
 function position() {
-  return world.area === "cave" ? world.caveRanger : world.ranger;
+  return world.area === "park" ? world.ranger : world.caveRanger;
 }
 function updateHud() {
   if (!world) return;
-  $("area").textContent = world.area === "cave" ? "Verborgenes Tal" : explorer() ? "Waldpfad" : "Waldpark";
+  $("area").textContent = presets[getScene()].title;
   $("cash").textContent = world.cash + " €";
   $("guest-count").textContent = world.visitors.length + " Besucher";
-  $("dino-count").textContent = (world.admitted ? (world.young ? 3 : 2) : 0) + " Dinos";
+  $("dino-count").textContent = World.countDinos(world) + " Dinos";
   $("movement").hidden = !explorer();
   $("build-open").hidden = Boolean(explorer());
   $("build-open").textContent = world.buildings.gate ? "Park verwalten" : "Park bauen";
@@ -191,10 +191,22 @@ function renderPanel() {
     $("panel-title").textContent = "Feldbuch";
     panelText(target, "Triceratops · " + world.notes + " von " + World.observations.length + " Beobachtungen");
     World.observations.forEach((note, i) => panelText(target, i < world.notes ? note.title + " · " + note.note : "○ " + note.title));
+    if (world.buildings.gate) {
+      panelText(target, "Stegosaurus · " + world.stego.notes + " von " + World.stegoNotes.length + " Beobachtungen");
+      World.stegoNotes.forEach((note, i) => panelText(target, i < world.stego.notes ? note.title + " · " + note.note : "○ " + note.title));
+    }
     return;
   }
   $("panel-title").textContent = world.buildings.gate ? "Park verwalten" : "Park bauen";
   panelText(target, "Kasse " + world.cash + " € · Eintritt " + world.income + " €");
+  if (world.buildings.gate && world.stego.notes < World.stegoNotes.length) {
+    panelRow(target, "Expedition zum Farnwald", "Eine neue Spur führt ins Tal der Stegosaurier", true, () => {
+      if (!World.expedition(world)) return;
+      panel.close();
+      resetCamera();
+      changed("Folge den Hinweisen im Farnwald und beobachte die Stegosaurier.");
+    });
+  }
   for (const [key, building] of Object.entries(World.buildings)) {
     if (!World.unlocked(world, key)) continue;
     const built = world.buildings[key];
@@ -205,20 +217,26 @@ function renderPanel() {
         changed(building.title + " · fertig");
       });
   }
-  if (!world.admitted) {
-    panelRow(target, "Triceratops aufnehmen", World.ready(world) ? "Zwei ausgewachsene Tiere ziehen ein" :
-      "Benötigt Gehege, Wasser, Futter und Rückzugsort", World.ready(world), () => {
-        if (!World.admit(world)) return;
+  renderHerd(target, world, "Triceratops", false);
+  if (world.stego.notes === World.stegoNotes.length) renderHerd(target, world.stego, "Stegosaurus", true);
+}
+function renderHerd(target, herd, species, stegosaurus) {
+  if (!herd.admitted) {
+    const ready = World.ready(world, stegosaurus);
+    panelRow(target, species + " aufnehmen", ready ? "Zwei ausgewachsene Tiere ziehen ein" :
+      "Benötigt Gehege, Wasser, Futter und Rückzugsort", ready, () => {
+        if (!World.admit(world, stegosaurus)) return;
         lastEntities = -1;
         panel.close();
-        changed("Zwei Triceratops sind eingezogen.");
+        changed(species + "-Paar eingezogen.");
       });
-  } else {
-    panelRow(target, "Futter nachfüllen", "Vorrat " + world.feed + " % · 10 €",
-      world.cash >= 10 && world.feed < 90, () => {
-        if (World.feed(world)) changed("Die Futterplätze sind wieder voll.");
-      });
+    return;
   }
+  const cost = stegosaurus ? 12 : 10;
+  panelRow(target, species + " füttern", "Vorrat " + herd.feed + " % · " + cost + " €",
+    world.cash >= cost && herd.feed < 90, () => {
+      if (World.feed(world, stegosaurus)) changed("Die Futterplätze sind wieder voll.");
+    });
 }
 function changed(message) {
   updateHud();
@@ -235,7 +253,8 @@ function openPanel(mode) {
   touch.clear();
 }
 function orientation() {
-  const base = getScene() === "cave" ? Math.atan2(8,21) : Math.atan2(4,11.9);
+  const view = presets[getScene()];
+  const base = Math.atan2(view.eye[0] - view.target[0], view.eye[2] - view.target[2]);
   return { front: [-Math.sin(base + orbit), -Math.cos(base + orbit)], right: [Math.cos(base + orbit), -Math.sin(base + orbit)] };
 }
 function move(seconds) {
@@ -246,11 +265,9 @@ function move(seconds) {
   if (!x && !z) return false;
   const { front, right } = orientation(), speed = 5.0 * seconds / Math.hypot(x,z);
   const dx = (front[0]*z+right[0]*x)*speed, dz = (front[1]*z+right[1]*x)*speed;
-  const p = position(), cave = world.area === "cave";
-  const nextX = clamp(p.x + dx, cave ? -9 : 1, cave ? 10 : 16);
-  const nextZ = clamp(p.z + dz, cave ? -2.35 : -.8, cave ? 13 : 14);
-  if (!cave || groundHeight("cave",nextX,p.z,true) > -.43) p.x = nextX;
-  if (!cave || groundHeight("cave",p.x,nextZ,true) > -.43) p.z = nextZ;
+  const p = position(), expedition = world.area !== "park";
+  p.x = clamp(p.x + dx, expedition ? -9 : 1, expedition ? 10 : 16);
+  p.z = clamp(p.z + dz, expedition ? -2.35 : -.8, expedition ? 13 : 14);
   angle = Math.atan2(dx,dz);
   return true;
 }
@@ -280,8 +297,15 @@ function tick(timestamp) {
     sceneDirty = false;
     cameraDirty = true;
     lastEntities = -1;
+    lastWildlife = -1;
+    if (scene !== "cave" && scene !== "grove") renderer.setWildlife(new Float32Array());
   }
-  const animate = world && (moving || world.area === "cave" || world.admitted || lastEntities < 0);
+  if ((scene === "cave" || scene === "grove") && (lastWildlife < 0 || gameTime - lastWildlife > .32)) {
+    renderer.setWildlife(expeditionWildlife(scene, gameTime));
+    lastWildlife = gameTime;
+    cameraDirty = true;
+  }
+  const animate = world && (moving || (!explorer() && world.admitted) || lastEntities < 0);
   if (lastEntities < 0 || stopped || (animate && gameTime - lastEntities > .085)) {
     renderer.setEntities(movingGeometry(scene,world,gameTime,angle,moving));
     lastEntities = gameTime;
@@ -293,20 +317,21 @@ function tick(timestamp) {
   }
   let follow = null;
   if (explorer()) {
-    const p = position(), cave = scene === "cave";
+    const p = position(), away = world.area !== "park";
     follow = {
-      x: (p.x-(cave?5.1:8.6))*(cave?.69:1),
-      z: (p.z-(cave?10.05:11.6))*(cave?.70:1)
+      x: (p.x-(away?5.1:8.6))*(scene==="grove"?.69:1),
+      z: (p.z-(away?10.05:11.6))*(scene==="grove"?.70:1)
     };
   }
   const frame = getFrame(scene,Math.max(canvas.clientWidth,1),Math.max(canvas.clientHeight,1),orbit,pitch,zoom,follow);
-  renderer.draw(frame);
+  renderer.draw(frame, gameTime);
   previousFrame = frame;
   updateObjective(frame);
   cameraDirty = false;
 }
 function setZoom(next) {
-  zoom = clamp(next,.53,1.75);
+  const cave = getScene() === "cave";
+  zoom = clamp(next,cave?.74:.53,cave?1.27:1.75);
   cameraDirty = true;
 }
 function clearControls() {
@@ -356,8 +381,10 @@ function setupControls() {
   });
   canvas.addEventListener("pointermove",event => {
     if (drag?.id !== event.pointerId) return;
-    orbit = clamp(orbit-(event.clientX-drag.x)*.006,-1.62,1.62);
-    pitch = clamp(pitch+(event.clientY-drag.y)*.005,-.55,.65);
+    const cave = getScene() === "cave";
+    const turnLimit = cave ? .62 : 1.62;
+    orbit = clamp(orbit-(event.clientX-drag.x)*.006,-turnLimit,turnLimit);
+    pitch = clamp(pitch+(event.clientY-drag.y)*.005,cave?-.17:-.55,cave?.22:.65);
     drag.x=event.clientX;
     drag.y=event.clientY;
     cameraDirty=true;

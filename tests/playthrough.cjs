@@ -56,6 +56,7 @@ async function playthrough() {
   create("Farnwald");
   for(let i=0;i<3;i++)await travelToObjective();
   check(world.area==="cave","Cave was not entered");
+  await until(()=>sceneKey==="cave"&&!id("marker").hidden,"First cave observation hidden at the entrance");
   for(let i=0;i<3;i++)await travelToObjective();
   check(world.notes===3,"Incomplete field book");
   await travelToObjective();
@@ -85,7 +86,31 @@ async function playthrough() {
   check(world.id===originalId&&world.young&&world.cash===priorCash,"First world progress not restored");
   const stored=World.load(saveStorage);
   check(stored.worlds.length===2&&stored.worlds.find(w=>w.id===originalId)?.young,"Worlds were not saved");
-  return { dinosaurs:3, paidVisitors:world.admittedVisitors, income:world.income, savedWorlds:2 };
+  tap("build-open");
+  choose("Expedition zum Farnwald");
+  check(world.area==="grove","Farnwald was not entered");
+  for(let i=0;i<World.stegoNotes.length;i++)await travelToObjective();
+  await travelToObjective();
+  check(world.area==="park" && world.stego.notes===3,"Stegosaurus observations were not retained");
+
+  // Advance the game's normal ticket sales so the device test can focus on the new controls.
+  World.advance(world,40);
+  gameTime=world.clock;
+  tap("build-open");
+  for(const name of ["Stegosaurus-Gehege bauen","Stegosaurus-Tränke bauen","Farnbeet anlegen","Schattenhain anlegen"])choose(name);
+  choose("Stegosaurus aufnehmen");
+  await until(()=>!panel.open,"Second admission did not close the build menu");
+  await until(()=>world.visitors.length>=14 && world.visitors.some(visitor=>visitor.stego),
+    "Expansion did not attract more visitors",28000);
+  await until(()=>world.stego.young,"No Stegosaurus hatchling",33000);
+  check(id("dino-count").textContent==="6 Dinos","Expanded dinosaur counter incorrect");
+  check(renderer.gl.getError()===renderer.gl.NO_ERROR,"WebGL error in the expanded park");
+  tap("menu-open");
+  const expanded=World.load(saveStorage).worlds.find(slot=>slot.id===originalId);
+  check(expanded?.young && expanded.stego.young,"Both families must be saved");
+  [...document.querySelectorAll(".world-entry")].find(node=>node.textContent.includes("Farnwald")).click();
+  return { dinosaurs:World.countDinos(world), paidVisitors:world.admittedVisitors,
+    visitorsInPark:world.visitors.length, income:world.income, savedWorlds:2 };
 }
 
 module.exports={playthrough};
