@@ -10,6 +10,27 @@ precision highp float;
 void main(){}
 `;
 
+const skyVertex = `#version 300 es
+out vec2 screen;
+void main(){
+ vec2 positions[3]=vec2[](vec2(-1.,-1.),vec2(3.,-1.),vec2(-1.,3.));
+ vec2 p=positions[gl_VertexID];
+ screen=p*.5+.5;
+ gl_Position=vec4(p,1.,1.);
+}`;
+const skyFragment = `#version 300 es
+precision highp float;
+in vec2 screen;
+uniform vec3 mist;
+uniform float cavern;
+out vec4 color;
+void main(){
+ float height=smoothstep(.45,1.28,screen.y);
+ vec3 clear=mix(mist,vec3(.49,.65,.71),height*(1.0-cavern*.89));
+ float haze=.5+.24*sin(screen.x*14.+screen.y*5.)+.16*sin(screen.x*21.-screen.y*13.);
+ color=vec4(mix(clear,vec3(.84,.85,.77),height*height*haze*.21*(1.0-cavern)),1.);
+}`;
+
 class DinoRenderer {
   static async create(canvas) {
     const gl = canvas.getContext("webgl2", { antialias: true, alpha: false });
@@ -27,6 +48,9 @@ class DinoRenderer {
     this.gl = gl;
     this.program = this.createProgram(...shaders);
     this.shadowProgram = this.createProgram(depthVertex, depthFragment);
+    this.skyProgram = this.createProgram(skyVertex, skyFragment);
+    this.skyMist = gl.getUniformLocation(this.skyProgram, "mist");
+    this.skyCavern = gl.getUniformLocation(this.skyProgram, "cavern");
     this.staticMesh = this.createBuffer();
     this.entities = this.createBuffer();
     this.depth = gl.createTexture();
@@ -35,7 +59,7 @@ class DinoRenderer {
     this.setupShadows();
     gl.enable(gl.DEPTH_TEST);
     this.locations = Object.fromEntries(
-      ["viewProjection", "lightProjection", "cameraPosition", "sunDirection", "mist", "cavern", "shadows"]
+      ["viewProjection", "lightProjection", "cameraPosition", "sunDirection", "mist", "cavern", "shadows", "elapsed"]
         .map(name => [name, gl.getUniformLocation(this.program, name)])
     );
     this.shadowLocation = gl.getUniformLocation(this.shadowProgram, "lightProjection");
@@ -115,7 +139,7 @@ class DinoRenderer {
     }
   }
 
-  draw(frame) {
+  draw(frame, time) {
     const { gl, canvas } = this;
     const scale = Math.min(window.devicePixelRatio || 1, 1.35, 1550 / Math.max(canvas.clientWidth, canvas.clientHeight, 1));
     const width = Math.max(1, Math.round(canvas.clientWidth * scale));
@@ -137,6 +161,13 @@ class DinoRenderer {
     gl.viewport(0, 0, width, height);
     gl.clearColor(...frame.mist, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.disable(gl.DEPTH_TEST);
+    gl.useProgram(this.skyProgram);
+    gl.bindVertexArray(null);
+    gl.uniform3fv(this.skyMist, frame.mist);
+    gl.uniform1f(this.skyCavern, frame.cavern);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.enable(gl.DEPTH_TEST);
     gl.useProgram(this.program);
     gl.uniformMatrix4fv(this.locations.viewProjection, false, frame.proj);
     gl.uniformMatrix4fv(this.locations.lightProjection, false, frame.light);
@@ -144,6 +175,7 @@ class DinoRenderer {
     gl.uniform3fv(this.locations.sunDirection, frame.sun);
     gl.uniform3fv(this.locations.mist, frame.mist);
     gl.uniform1f(this.locations.cavern, frame.cavern);
+    gl.uniform1f(this.locations.elapsed, time);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.depth);
     gl.uniform1i(this.locations.shadows, 0);

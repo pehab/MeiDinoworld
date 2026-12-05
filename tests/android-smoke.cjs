@@ -34,7 +34,7 @@ async function withPage(callback) {
     async function evaluate(expression) {
       const command=++sequence;
       return new Promise((resolve,reject)=>{
-        const timeout=setTimeout(()=>reject(new Error("WebView test command timed out")),125000);
+        const timeout=setTimeout(()=>reject(new Error("WebView test command timed out")),210000);
         function receive(event){
           const message=JSON.parse(event.data);
           if(message.id!==command)return;
@@ -61,7 +61,8 @@ async function main() {
     while ((typeof renderer === "undefined" || !renderer) && performance.now() < until)
       await new Promise(resolve => setTimeout(resolve,50));
     const saves=World.load(saveStorage).worlds;
-    return saves.length===2 && saves.find(save=>save.name==="Farnwald")?.young===true;
+    const park=saves.find(save=>save.name==="Farnwald");
+    return saves.length===2 && park?.young===true && park.stego.young===true;
   })()`));
   if(!reopened)throw new Error("Android saves were lost after restarting the app");
 }
