@@ -1,6 +1,8 @@
 # MeiDinoWorld
 
-Ein offline spielbarer Dinopark für Android. Im ersten Abschnitt finden Ranger einen verborgenen Höhleneingang, beobachten Triceratops und richten im Park Wasser, Futter und einen Rückzugsort ein. Nach dem Einzug kommen Besucher und zahlen Eintritt. Bei guter Versorgung kann ein Jungtier schlüpfen. Nach der ersten Expedition kannst du durch den bekannten Eingang in die Triceratops-Höhle zurückkehren. Spuren in der Höhle führen zum Durchgang in den Farnwald. Dort beobachtest du Stegosaurier und baust ihnen ein eigenes Gehege mit Farnbeet, Tränke und Schattenhain. Ein zusätzlicher Besuchersteg verbindet die Anlagen. Auf dem Parkplan wählst du Lage und Maße der Gehege, platzierst Imbiss und Souvenirstand, und gestaltest die Anlage mit Bänken und Bäumen. Parkziele belohnen den weiteren Ausbau. Über „Besuchen“ im Weltenmenü gehst du als Gast durch den Eingang, erkundest die Besucherwege und kaufst mit Spielgeld ein.
+Ein offline spielbarer Dinopark für Android. Als Ranger findest du einen verborgenen Höhleneingang und beobachtest Triceratops in ihrem natürlichen Lebensraum. Derselbe Eingang führt bei weiteren Expeditionen in den Farnwald, die Basaltkammer und die Nebelsenke. Dort kannst du Stegosaurus, Ankylosaurus und Parasaurolophus entdecken.
+
+Auf dem Parkplan platzierst du den Eingang, Wege, Gehege, Tieranlagen und Stände. Verbinde die Gehege mit dem Eingang, damit Besucher kommen und Eintritt zahlen. Über „Besuchen“ im Weltenmenü gehst du als Gast durch den Park und kaufst mit Spielgeld ein. Mit den Einnahmen kannst du Futter, Unterhalt, Pfleger und Expeditionsausrüstung bezahlen. Bei guter Versorgung bekommen die Tiere Nachwuchs.
 
 ## Spielen
 
