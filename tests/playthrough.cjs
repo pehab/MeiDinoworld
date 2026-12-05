@@ -56,6 +56,7 @@ async function playthrough() {
   create("Farnwald");
   for(let i=0;i<3;i++)await travelToObjective();
   check(world.area==="cave","Cave was not entered");
+  await until(()=>sceneKey==="cave"&&!id("marker").hidden,"First cave observation hidden at the entrance");
   for(let i=0;i<3;i++)await travelToObjective();
   check(world.notes===3,"Incomplete field book");
   await travelToObjective();

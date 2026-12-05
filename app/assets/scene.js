@@ -222,7 +222,7 @@ function person(m,p,angle,shirt,scale=1,ranger=false,stride=0){
 const presets={
  trail:{eye:V(13,7.7,18.5),target:V(9,1,6.6),fov:51,mist:rgb('b4c6a9'),sun:norm(V(-.53,.81,.45)),cavern:0,title:'Waldpfad'},
  park:{eye:V(17,12.5,20),target:V(-.5,.4,-1.7),fov:47,mist:rgb('b4c6a9'),sun:norm(V(-.53,.81,.45)),cavern:0,title:'Waldpark'},
- cave:{eye:V(6,2.85,13),target:V(-2,2.35,-8),fov:56,mist:rgb('81988a'),sun:norm(V(-.51,.80,.33)),cavern:1,title:'Verborgenes Tal'},
+ cave:{eye:V(8.0,8.05,16.3),target:V(3.2,.9,6.9),fov:55,mist:rgb('81988a'),sun:norm(V(-.51,.80,.33)),cavern:1,title:'Verborgenes Tal'},
  young:{eye:V(5.4,2.34,6.6),target:V(.55,1.30,-.25),fov:49,mist:rgb('a0ae83'),sun:norm(V(-.42,.84,.42)),cavern:0,title:'Ruhiger Nestplatz'}
 };
 function groundHeight(scene,x,z,water=true){
@@ -245,8 +245,9 @@ function geometry(scene,world=null){
   if(damp||nearNest)return mix(rgb('554936'),rgb('817356'),patch);
   return mix(rgb(cave?'43593c':'617247'),rgb(cave?'6e7956':'8f9559'),patch);
  };
- const d=.65;
- for(let z=-36;z<26;z+=d)for(let x=-32;x<32;x+=d){
+ const d=cave?.9:.65;
+ const bounds=cave?[-27,27,-32,23]:[-32,32,-36,26];
+ for(let z=bounds[2];z<bounds[3];z+=d)for(let x=bounds[0];x<bounds[1];x+=d){
   const pt=(a,b)=>V(a,height(a,b),b);
   m.quad(pt(x,z),pt(x,z+d),pt(x+d,z+d),pt(x+d,z),soil(x,z));
  }
@@ -341,13 +342,14 @@ function geometry(scene,world=null){
    const x=r()*48-24,z=-21-r()*9,h=4+r()*7;
    m.ell(V(x,h*.55,z),V(2+r()*4,h,2+r()*4),mul(rock,.70+r()*.33),2,9,7,.19);
   }
-  for(let i=0;i<20;i++){
-   const x=r()*26-9,z=r()*17-4;
-   if(z>2||x<-.8||x>9)m.ell(V(x,10+r()*2,z),V(2+r()*4,2.7+r()*2,1.8+r()*4),mul(dark,.73+r()*.4),2,9,7,.21);
+  // Keep the walkable corridor and the space behind the ranger clear of overhangs.
+  for(let i=0;i<13;i++){
+   const x=(i%2===0?-1:1)*(11.5+r()*8),z=-13+r()*18;
+   m.ell(V(x,10+r()*2,z),V(2+r()*2,2.7+r()*2,1.8+r()*4),mul(dark,.73+r()*.4),2,9,7,.21);
   }
-  for(let i=0;i<27;i++){
-   const x=r()*31-15,z=r()*25-12;
-   if(Math.abs(x-3)>6||z>7)m.ell(add(point(x,z),V(0,.36,0)),V(.29+r()*1.7,.35+r()*.95,.31+r()*1.1),mul(rock,.65+r()*.34),2,10,7,.21);
+  for(let i=0;i<20;i++){
+   const x=r()*34-17,z=r()*23-13;
+   if(x<-10.8||x>11.8||z<-6.5)m.ell(add(point(x,z),V(0,.36,0)),V(.29+r()*1.7,.35+r()*.95,.31+r()*1.1),mul(rock,.65+r()*.34),2,10,7,.21);
   }
   for(let i=0;i<13;i++)plant(m,3+(r()-.5)*18,.14,4+r()*7,.53+r()*.77,747+i*91,true);
   if(!world)person(m,point(5.1,10.05),3.39,'a48548',1,true);
@@ -376,7 +378,7 @@ function geometry(scene,world=null){
 function getFrame(scene,width,height,orbit=0,pitch=0,zoom=1,follow=null){
  const s=presets[scene],d=sub(s.eye,s.target);
  const target=follow ? add(s.target,V(follow.x,0,follow.z)) : s.target;
- const az=Math.atan2(d[0],d[2])+orbit,el=clamp(Math.atan2(d[1],Math.hypot(d[0],d[2]))+pitch,scene==='cave'?-.03:.10,.96);
+ const az=Math.atan2(d[0],d[2])+orbit,el=clamp(Math.atan2(d[1],Math.hypot(d[0],d[2]))+pitch,scene==='cave'?.41:.10,scene==='cave'?.81:.96);
  const distance=Math.hypot(...d)*zoom*Math.max(1,Math.sqrt(.98/(width/height)));
  const eye=add(target,mul(V(Math.sin(az)*Math.cos(el),Math.sin(el),Math.cos(az)*Math.cos(el)),distance));
  const sunAt=scene==='cave'?V(-2,0,-4):V(0,.2,-1);
@@ -399,17 +401,13 @@ function movingGeometry(scene,world,time,rangerAngle,moving){
   person(m,add(point(ranger.x,ranger.z),V(0,bob,0)),rangerAngle,'a48548',1,true,moving?time*8:0);
  }
  const grazing=.19+.12*Math.sin(time*.85);
- if(cave){
-  dinosaur(m,point(-.43,-.65),-.43,1.12,'8d8061',grazing);
-  dinosaur(m,point(-5.4,-3.3),-2.45,.89,'7f795f',.57-grazing*.35);
-  dinosaur(m,point(-2.78,-1.6),-.55,.56,'a58b65',grazing);
- }
  if(!cave&&world.admitted){
   dinosaur(m,point(-2.2,1.8),.16,1.13,'887b61',grazing);
   dinosaur(m,point(6.9,-1.7),-2.84,.93,'7e7861',.61-grazing*.30);
   if(world.young)dinosaur(m,point(1.43,2.40),-.04,.55,'a28a62',grazing);
   else if(world.care>=8)for(let i=0;i<3;i++)m.ell(add(point(-4.3+i*.22,-3.6),V(0,.15,0)),V(.13,.16,.11),rgb('f0d7a1'),0,10,7);
  }
+ if(cave)return new Float32Array(m.data);
  for(const v of world.visitors){
   const age=Math.max(0,time-v.entered),progress=age<8?age*.35:age<10?2.8:2.8+(age-10)*.215;
   const index=Math.min(pathNodes.length-2,Math.floor(progress)),t=clamp(progress-index,0,1);
@@ -419,5 +417,15 @@ function movingGeometry(scene,world,time,rangerAngle,moving){
   const heading=waiting?Math.PI:Math.atan2(b[0]-a[0],b[1]-a[1]);
   person(m,xyz,heading,guestPaint[v.id%guestPaint.length],v.id%4===2?.72:1,false,waiting?0:age*8);
  }
+ return new Float32Array(m.data);
+}
+
+function caveWildlife(time) {
+ const m=new Mesh();
+ const point=(x,z)=>V(x,groundHeight("cave",x,z,true),z);
+ const grazing=.19+.12*Math.sin(time*.85);
+ dinosaur(m,point(-.43,-.65),-.43,1.12,'8d8061',grazing);
+ dinosaur(m,point(-5.4,-3.3),-2.45,.89,'7f795f',.57-grazing*.35);
+ dinosaur(m,point(-2.78,-1.6),-.55,.56,'a58b65',grazing);
  return new Float32Array(m.data);
 }
