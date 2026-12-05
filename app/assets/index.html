@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>MeiDinoWorld</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="world.js" defer></script>
+  <script src="scene.js" defer></script>
+  <script src="renderer.js" defer></script>
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <canvas id="scene" aria-label="3D-Ansicht"></canvas>
+  <main>
+    <section id="menu" class="menu">
+      <div class="menu-card">
+        <img src="icon.svg" width="64" height="64" alt="">
+        <h1>MeiDinoWorld</h1>
+        <div id="world-list"></div>
+        <form id="new-world">
+          <label for="world-name">Name der neuen Welt</label>
+          <div class="form-row"><input id="world-name" name="world-name" maxlength="28" placeholder="z. B. Farnwald" required><button class="primary">Erstellen</button></div>
+        </form>
+        <button id="updates" class="quiet" type="button" hidden>Nach Updates suchen</button>
+        <p id="menu-error" role="alert"></p>
+      </div>
+    </section>
+    <section id="game" hidden>
+      <header class="top">
+        <div class="status glass">
+          <strong id="world-title"></strong>
+          <span id="area"></span>
+          <div class="stats">
+            <span id="cash" aria-label="Parkkasse"></span><span id="guest-count" aria-label="Besucher"></span>
+            <span id="dino-count" aria-label="Dinosaurier"></span>
+          </div>
+        </div>
+        <button id="menu-open" class="glass" type="button">Welten</button>
+      </header>
+      <div id="objective" class="glass" hidden><span id="direction" aria-hidden="true">↑</span><div><strong id="objective-title"></strong><small id="distance"></small></div></div>
+      <div id="notice" role="status" hidden></div>
+      <div id="movement" aria-label="Ranger steuern" hidden>
+        <button type="button" data-move="up" aria-label="Vorwärts">↑</button>
+        <button type="button" data-move="left" aria-label="Links">←</button>
+        <button type="button" data-move="down" aria-label="Rückwärts">↓</button>
+        <button type="button" data-move="right" aria-label="Rechts">→</button>
+      </div>
+      <div id="actions">
+        <button id="interact" class="primary" type="button" hidden></button>
+        <button id="book-open" class="glass" type="button">Feldbuch</button>
+        <button id="build-open" class="primary" type="button" hidden>Park bauen</button>
+        <button id="zoom-in" class="glass icon-button" aria-label="Heranzoomen" type="button">＋</button>
+        <button id="zoom-out" class="glass icon-button" aria-label="Herauszoomen" type="button">−</button>
+      </div>
+      <dialog id="panel" aria-labelledby="panel-title">
+        <div class="panel-top"><h2 id="panel-title"></h2><button id="panel-close" class="quiet icon-button" aria-label="Schließen" type="button">✕</button></div>
+        <div id="panel-content"></div>
+      </dialog>
+      <div id="marker" aria-hidden="true" hidden>◆</div>
+    </section>
+  </main>
+  <div id="graphics-error" role="alert" hidden>Die 3D-Ansicht konnte nicht starten. MeiDinoWorld benötigt WebGL 2 und ein aktuelles Android System WebView.</div>
+</body>
+</html>

@@ -1,0 +1,423 @@
+const V=(x,y,z)=>[x,y,z];
+const add=(a,b)=>a.map((v,i)=>v+b[i]), sub=(a,b)=>a.map((v,i)=>v-b[i]);
+const mul=(a,s)=>a.map(v=>v*s), dot=(a,b)=>a.reduce((sum,v,i)=>sum+v*b[i],0);
+const cross=(a,b)=>V(a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]);
+const norm=a=>mul(a,1/(Math.hypot(...a)||1));
+const mix=(a,b,t)=>add(mul(a,1-t),mul(b,t));
+const clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
+const smooth=(a,b,t)=>{const s=clamp((t-a)/(b-a),0,1);return s*s*(3-2*s)};
+const rgb=h=>[0,2,4].map(i=>parseInt(h.slice(i,i+2),16)/255);
+const tau=Math.PI*2;
+function rng(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}}
+function matMul(a,b){
+ return Array.from({length:16},(_,i)=>{
+  const row=i%4,col=i-row;
+  return a[row]*b[col]+a[row+4]*b[col+1]+a[row+8]*b[col+2]+a[row+12]*b[col+3];
+ });
+}
+function look(eye,target){
+ const z=norm(sub(eye,target)),x=norm(cross(V(0,1,0),z)),y=cross(z,x);
+ return [x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-dot(x,eye),-dot(y,eye),-dot(z,eye),1];
+}
+function lens(aspect,fov){
+ const f=1/Math.tan(fov*Math.PI/360),a=.12,b=140;
+ return [f/aspect,0,0,0,0,f,0,0,0,0,(b+a)/(a-b),-1,0,0,2*b*a/(a-b),0];
+}
+function ortho(w,h,near,far){
+ return [1/w,0,0,0,0,1/h,0,0,0,0,-2/(far-near),0,0,0,-(far+near)/(far-near),1];
+}
+class Mesh {
+ constructor(){this.data=[];this.transform=null}
+ vert(p,n,c,k){this.data.push(...(this.transform?this.transform(p,1):p),...(this.transform?norm(this.transform(n,0)):n),...c,k)}
+ tri(a,b,c,paint,k=0,n=null){
+  const normal=norm(cross(sub(b,a),sub(c,a)));
+  this.vert(a,n?n[0]:normal,paint,k);
+  this.vert(b,n?n[1]:normal,paint,k);
+  this.vert(c,n?n[2]:normal,paint,k);
+ }
+ quad(a,b,c,d,paint,k=0){this.tri(a,b,c,paint,k);this.tri(a,c,d,paint,k)}
+ box(p,s,c,k=0,yaw=0){
+  const verts=[];
+  for(const z of [-1,1])for(const y of [-1,1])for(const x of [-1,1]){
+    const a=x*s[0]/2,b=z*s[2]/2;
+    verts.push(add(p,V(a*Math.cos(yaw)-b*Math.sin(yaw),y*s[1]/2,a*Math.sin(yaw)+b*Math.cos(yaw))));
+  }
+  for(const f of [[0,2,3,1],[4,5,7,6],[0,4,6,2],[1,3,7,5],[2,6,7,3],[0,1,5,4]])this.quad(...f.map(i=>verts[i]),c,k);
+ }
+ ell(p,s,c,k=0,steps=12,bands=8,irregular=0){
+  const at=(i,j)=>{
+    const a=i/steps*tau,b=j/bands*Math.PI, rad=1+irregular*Math.sin(i*12.98+j*7.23);
+    const n=V(Math.cos(a)*Math.sin(b),Math.cos(b),Math.sin(a)*Math.sin(b));
+    return [add(p,n.map((v,k)=>v*s[k]*rad)),norm(n.map((v,k)=>v/s[k]))];
+  };
+  for(let j=0;j<bands;j++)for(let i=0;i<steps;i++){
+   const [a,an]=at(i,j),[b,bn]=at(i+1,j),[d,dn]=at(i,j+1),[e,en]=at(i+1,j+1);
+   const ns=irregular>.12?null:[an,bn,dn], ms=irregular>.12?null:[bn,en,dn];
+   this.tri(a,b,d,c,k,ns);this.tri(b,e,d,c,k,ms);
+  }
+ }
+ tube(points,c,k=0,steps=10){
+  const rings=points.map(([p,r,s],index)=>{
+   const tangent=norm(sub(points[Math.min(index+1,points.length-1)][0],points[Math.max(0,index-1)][0]));
+   const bx=norm(cross(Math.abs(tangent[1])>.87?V(0,0,1):V(0,1,0),tangent));
+   const by=cross(tangent,bx);
+   return Array.from({length:steps},(_,i)=>{
+    const a=i/steps*tau;
+    return [add(p,add(mul(bx,Math.cos(a)*r),mul(by,Math.sin(a)*(s??r)))),norm(add(mul(bx,Math.cos(a)/(r+.001)),mul(by,Math.sin(a)/((s??r)+.001))))];
+   });
+  });
+  for(let j=1;j<rings.length;j++)for(let i=0;i<steps;i++){
+   const next=(i+1)%steps;
+   const [a,an]=rings[j-1][i],[b,bn]=rings[j-1][next],[d,dn]=rings[j][i],[e,en]=rings[j][next];
+   this.tri(a,b,d,c,k,[an,bn,dn]); this.tri(b,e,d,c,k,[bn,en,dn]);
+  }
+ }
+}
+const stone=rgb('777564'),wood=rgb('846244'),bark=rgb('514737'),cream=rgb('ded0a8');
+function dinosaur(m,location,yaw,scale,tint,graze=0){
+ const cs=Math.cos(yaw),sn=Math.sin(yaw);
+ m.transform=(p,w)=>add(mul(V(p[0]*cs+p[2]*sn,p[1],-p[0]*sn+p[2]*cs),scale),mul(location,w));
+ const skin=rgb(tint),dark=mul(skin,.79),snout=mul(skin,.77);
+ m.tube([[V(-2.61,1.14,.29),.014],[V(-2.18,1.34,.16),.15],[V(-1.60,1.64,.04),.34],
+ [V(-.98,1.85,0),.74,.90],[V(-.40,1.96,0),.89,1.00],[V(.26,1.94,0),.86,.94],
+ [V(.82,1.88,0),.72,.80],[V(1.13,1.89,0),.56,.60],[V(1.55,1.82-graze*.33,0),.43,.44]],skin,1,22);
+ for(const side of [-1,1]){
+  for(const x of [-.8,.78]){
+   const hind=x<0,z=side*(hind?.61:.55), foot=x+(hind?-.15:.11)+side*.08;
+   m.tube([[V(x,1.77,z),hind?.52:.39],[V(x+(hind?.19:-.04),1.22,z+.10*side),hind?.43:.32],
+   [V(foot-.05,.66,z+.14*side),.25],[V(foot,.23,z+.13*side),.22,.24],[V(foot+.045,.10,z+.13*side),.19,.24]],skin,1,12);
+   m.ell(V(foot+.09,.15,z+.13*side),V(.31,.17,.24),dark,1);
+   for(let i=-1;i<=1;i++)m.ell(V(foot+.30,.095,z+.13*side+i*.12),V(.10,.075,.062),snout,1,7,4);
+  }
+ }
+ const head=(x,y,z)=>V(x,y-graze*(.40+(x-1.30)*.57),z);
+ m.ell(head(1.30,2.18,0),V(.52,.61,.82),dark,1,22,12);
+ const center=head(1.43,2.18,0);
+ const outline=[];
+ for(let i=0;i<24;i++){
+  const a=i/24*tau,rad=1+.039*Math.cos(a*11);
+  const y=Math.sin(a);
+  outline.push(head(1.29-.39*y-.13*Math.abs(Math.cos(a)),2.29+.79*y*rad,1.03*Math.cos(a)*rad*(.88+.12*y)));
+ }
+ for(let i=0;i<outline.length;i++){
+  const next=(i+1)%outline.length;
+  const outer=outline[i], following=outline[next];
+  const inner=mix(center,outer,.68), innerNext=mix(center,following,.68);
+  const mask=mix(skin,rgb('9b7955'),.40+.25*Math.sin(i*.68));
+  m.tri(center,inner,innerNext,skin,1,[V(1,.17,0),V(.93,.18,0),V(.93,.18,0)]);
+  m.quad(inner,outer,following,innerNext,mask,1);
+  m.tri(add(center,V(-.16,0,0)),following,outer,dark,1);
+  if(i%2===0)m.ell(outer,V(.12,.078,.073),mask,1,8,5);
+ }
+ m.tube([[head(1.42,2.07,0),.49,.52],[head(1.74,2.07,0),.46,.49],
+ [head(2.04,1.91,0),.38,.35],[head(2.29,1.76,0),.28,.25],[head(2.49,1.67,0),.15,.13],[head(2.58,1.60,0),.016]],skin,1,18);
+ m.ell(head(2.42,1.57,0),V(.24,.17,.22),snout,1,14,9);
+ for(const side of [-1,1]){
+  m.ell(head(1.786,2.12,side*.415),V(.145,.104,.053),dark,1,12,8);
+  m.ell(head(1.798,2.125,side*.453),V(.057,.053,.025),rgb('c5a35b'),0,12,8);
+  m.ell(head(1.807,2.128,side*.472),V(.027,.038,.010),rgb('251f1a'),0,10,6);
+  m.ell(head(1.821,2.146,side*.479),V(.009,.009,.006),cream,0,7,4);
+  m.ell(head(2.295,1.816,side*.245),V(.047,.031,.011),dark,0,8,5);
+  m.tube([[head(1.70,2.38,side*.44),.23],[head(1.91,2.60,side*.48),.17],
+  [head(2.23,2.76,side*.53),.11],[head(2.53,2.87,side*.61),.051],[head(2.75,2.94,side*.69),.003]],cream,2,12);
+ }
+ m.tube([[head(2.21,1.94,0),.15],[head(2.33,2.10,0),.12],[head(2.49,2.24,0),.062],[head(2.60,2.31,0),.002]],cream,2,10);
+ m.transform=null;
+}
+function tree(m,x,z,y,h,seed){
+ const r=rng(seed), trunk=rgb(r()>.65?'625a4d':'504331');
+ const foliage=rgb(['4b6338','536f3c','678045','3d603c','71844a'][Math.floor(r()*5)]);
+ const p=V(x,y,z),q=add(p,V((r()-.5)*.51,h*.64,(r()-.5)*.51));
+ m.tube([[p,h*.047],[mix(p,q,.32),h*.036],[q,h*.021],[add(q,V(.12,h*.31,0)),.014]],trunk,2,7);
+ if(r()>.61){
+  for(let j=0;j<5;j++){
+   const a=j*2.4,center=add(p,V(0,h*(.42+j*.105),0)),radius=h*(.28-j*.033);
+   const tip=add(center,V(.12,h*.30,0));
+   for(let i=0;i<11;i++){
+    const u=i/11*tau,v=(i+1)/11*tau;
+    m.tri(add(center,V(Math.cos(u)*radius,.16*Math.sin(u*2+a),Math.sin(u)*radius)),tip,add(center,V(Math.cos(v)*radius,.16*Math.sin(v*2+a),Math.sin(v)*radius)),mul(foliage,.82+r()*.29));
+   }
+  }
+  return;
+ }
+ for(let j=0;j<6;j++){
+  const a=j*2.40, l=h*(.13+r()*.12), reach=V(Math.cos(a)*l,h*(.14+r()*.21),Math.sin(a)*l),end=add(q,reach);
+  m.tube([[mix(p,q,.81),h*.016],[end,h*.005]],trunk,2,6);
+  m.ell(end,V(h*(.16+r()*.09),h*(.13+r()*.055),h*(.16+r()*.09)),mul(foliage,.83+r()*.26),0,9,6,.17);
+ }
+}
+function plant(m,x,y,z,h,seed,fern=false){
+ const r=rng(seed),count=fern?8:4;
+ for(let i=0;i<count;i++){
+  const a=r()*tau, dir=V(Math.cos(a),0,Math.sin(a)), other=V(-dir[2],0,dir[0]);
+  const paint=rgb(r()>.55?'829551':'566d40');
+  if(fern){
+   const spine=t=>add(V(x,y+.025,z),add(mul(dir,h*t*.95),V(0,h*(1.4*t-.86*t*t),0)));
+   for(let k=1;k<=8;k++){
+    const t=k/9,center=spine(t),next=spine(t+.12);
+    for(const side of [-1,1]){
+     const tip=add(next,add(mul(other,side*h*.31*Math.sin(t*Math.PI)),V(0,.045*h,0)));
+     m.tri(center,tip,mix(center,next,.8),paint,0,[V(0,1,0),V(0,1,0),V(0,1,0)]);
+    }
+   }
+  }else{
+   const root=V(x,y,z),top=add(root,add(mul(dir,h*.48),V(0,h*(.45+r()*.53),0)));
+   m.tri(add(root,mul(other,.024)),add(root,mul(other,-.024)),top,paint,0,[V(0,1,0),V(0,1,0),V(0,1,0)]);
+  }
+ }
+}
+function path(m,points,width,color,raised=false){
+ for(let i=1;i<points.length;i++){
+  const a=points[i-1],b=points[i],side=norm(cross(sub(b,a),V(0,1,0)));
+  const steps=Math.ceil(Math.hypot(...sub(b,a))/.20);
+  for(let j=0;j<steps;j++){
+   const p=mix(a,b,j/steps),q=mix(a,b,(j+.99)/steps), off=mul(side,width/2);
+   if(raised)m.box(mix(p,q,.5),V(width,.09,Math.hypot(...sub(q,p))+.008),mul(color,.88+.14*Math.sin(i*8+j*4.8)**2),2,Math.atan2(-side[2],-side[0]));
+   else m.quad(add(p,off),add(q,off),sub(q,off),sub(p,off),color);
+  }
+ }
+}
+function barrier(m,a,b){
+ const c=rgb('55594c'), n=Math.ceil(Math.hypot(...sub(a,b))/1.85);
+ for(let i=0;i<=n;i++){
+  const p=mix(a,b,i/n);
+  m.box(add(p,V(0,.69,0)),V(.11,1.38,.11),c,2);
+ }
+ for(const h of [.20,.45,.69,.94,1.19])m.tube([[add(a,V(0,h,0)),.022],[add(b,V(0,h,0)),.022]],c,0,4);
+ const bars=Math.ceil(Math.hypot(...sub(a,b))/.20);
+ for(let i=0;i<=bars;i++)m.box(add(mix(a,b,i/bars),V(0,.70,0)),V(.024,1.10,.024),c);
+}
+function pavilion(m,x,z){
+ const p=(a,b,c)=>V(x+a,b,z+c);
+ for(const a of [-2,2])for(const c of [-1.27,1.27]){
+  m.box(p(a,1.20,c),V(.18,2.45,.18),wood,2);
+ }
+ m.box(p(0,.235,0),V(4.35,.20,2.88),wood,2);
+ for(const side of [-1,1]){
+  const a=p(-2.35,2.42,side*1.64),b=p(2.35,2.42,side*1.64),c=p(2.35,3.21,0),d=p(-2.35,3.21,0);
+  m.quad(a,b,c,d,rgb('524f3e'),2);m.quad(d,c,b,a,rgb('524f3e'),2);
+  for(let t=-2.3;t<2.35;t+=.21)m.tube([[p(t,2.45,side*1.64),.034],[p(t,3.24,0),.034]],rgb('5e5b4b'),2,5);
+ }
+ m.tube([[p(-2.4,3.24,0),.075],[p(2.4,3.24,0),.075]],wood,2,8);
+}
+function person(m,p,angle,shirt,scale=1,ranger=false,stride=0){
+ m.transform=(v,w)=>{
+  const c=Math.cos(angle),s=Math.sin(angle);
+  return add(mul(V(v[0]*c+v[2]*s,v[1],-v[0]*s+v[2]*c),scale),mul(p,w));
+ };
+ const pants=rgb(ranger?'444943':'414d58'), skin=rgb('bb916c'), cloth=rgb(shirt);
+ for(const s of [-1,1]){
+  const swing=s*.21*Math.sin(stride);
+  m.tube([[V(s*.10,.94,0),.095],[V(s*.108,.49,s*.045+swing*.44),.069],[V(s*.105,.12,s*.13+swing),.052]],pants,0,9);
+  m.ell(V(s*.105,.065,s*.13+.064+swing),V(.077,.059,.127),rgb('343832'),0,8,5);
+  m.tube([[V(s*.17,1.43,0),.082],[V(s*.25,1.20,.04),.063],[V(s*.24,.99,.14),.054]],cloth,0,9);
+  m.ell(V(s*.24,.96,.143),V(.055,.078,.051),skin,0,8,5);
+ }
+ m.tube([[V(0,.88,0),.15,.10],[V(0,1.16,0),.17,.102],[V(0,1.39,0),.21,.109],[V(0,1.49,0),.11,.082]],cloth,2,12);
+ m.ell(V(0,1.63,.023),V(.095,.137,.099),skin,0,10,7);
+ m.ell(V(0,1.70,.015),V(.102,.078,.102),rgb(ranger?'575543':'4d392f'),0,10,7);
+ if(ranger)m.box(V(0,1.23,-.145),V(.26,.39,.17),rgb('4e5143'),2);
+ m.transform=null;
+}
+const presets={
+ trail:{eye:V(13,7.7,18.5),target:V(9,1,6.6),fov:51,mist:rgb('b4c6a9'),sun:norm(V(-.53,.81,.45)),cavern:0,title:'Waldpfad'},
+ park:{eye:V(17,12.5,20),target:V(-.5,.4,-1.7),fov:47,mist:rgb('b4c6a9'),sun:norm(V(-.53,.81,.45)),cavern:0,title:'Waldpark'},
+ cave:{eye:V(6,2.85,13),target:V(-2,2.35,-8),fov:56,mist:rgb('81988a'),sun:norm(V(-.51,.80,.33)),cavern:1,title:'Verborgenes Tal'},
+ young:{eye:V(5.4,2.34,6.6),target:V(.55,1.30,-.25),fov:49,mist:rgb('a0ae83'),sun:norm(V(-.42,.84,.42)),cavern:0,title:'Ruhiger Nestplatz'}
+};
+function groundHeight(scene,x,z,water=true){
+ const cave=scene==='cave',young=scene==='young';
+ const raw=.19*Math.sin(x*.48+z*.13)*Math.cos(z*.54)+.095*Math.sin(x*1.1-z*.79);
+ if(young)return raw*.40;
+ const bank=cave?Math.hypot((x+3)/6.7,(z+6.6)/4.3):Math.hypot((x-3.1)/3.7,(z+2.9)/2.95);
+ const depression=water?(1-smooth(.68,1.21,bank))*(cave?.80:.62):0;
+ return raw-depression+(cave?.17*smooth(0,14,Math.abs(x+2)):0);
+}
+function geometry(scene,world=null){
+ const m=new Mesh(),r=rng(scene==='cave'?71:147), cave=scene==='cave',young=scene==='young';
+ const b=world?.buildings;
+ const water=cave||!b||Boolean(b.water);
+ const bank=(x,z)=>cave?Math.hypot((x+3)/6.7,(z+6.6)/4.3):Math.hypot((x-3.1)/3.7,(z+2.9)/2.95);
+ const height=(x,z)=>groundHeight(scene,x,z,water);
+ const soil=(x,z)=>{
+  const damp=water && !young && bank(x,z)<1.17+.08*Math.sin(z*1.58+x), nearNest=young&&Math.hypot(x-1.6,z+.8)<1.13;
+  const patch=.40+.23*Math.sin(x*.67+z*.48)+.17*Math.cos(z*.93-x*.38);
+  if(damp||nearNest)return mix(rgb('554936'),rgb('817356'),patch);
+  return mix(rgb(cave?'43593c':'617247'),rgb(cave?'6e7956':'8f9559'),patch);
+ };
+ const d=.65;
+ for(let z=-36;z<26;z+=d)for(let x=-32;x<32;x+=d){
+  const pt=(a,b)=>V(a,height(a,b),b);
+  m.quad(pt(x,z),pt(x,z+d),pt(x+d,z+d),pt(x+d,z),soil(x,z));
+ }
+ if(water&&!young){
+  const surface=cave?V(-3,-.25,-6.6):V(3.1,-.28,-2.9);
+  m.quad(add(surface,V(-9,0,-8)),add(surface,V(-9,0,8)),add(surface,V(9,0,8)),add(surface,V(9,0,-8)),rgb(cave?'476e68':'527874'),3);
+ }
+ const point=(x,z)=>V(x,height(x,z),z);
+ const shrubs=young?106:143;
+ for(let i=0;i<shrubs;i++){
+  const x=(r()-.5)*(young?23:47),z=r()*(young?18:46)-(young?11:29);
+  if((!young&&bank(x,z)<1.22)||(scene==='park'&&z>5&&z<10)||(young&&x>-2&&x<3&&z>-2&&z<1.6))continue;
+  m.ell(add(point(x,z),V(0,.15,0)),V(.31+r()*.7,.19+r()*.36,.32+r()*.35),rgb(r()>.44?'526740':'6a7849'),0,8,5,.18);
+ }
+ for(let i=0;i<2050;i++){
+  const x=(r()-.50)*(young?24:50),z=r()*(young?17:45)-(young?11:28);
+  if((!young&&bank(x,z)<.99)||(scene==='park'&&z>5.85&&z<9.5)||(young&&x>.1&&x<2.8&&z>-1.9&&z<1.0))continue;
+  plant(m,x,height(x,z),z,.115+r()*.26,i*509,i%19===0);
+ }
+ for(let i=0;i<85;i++){
+  const x=(r()-.5)*53,z=r()*39-33;
+  const clear=scene==='park'?(x>-13&&x<14&&z>-7): young?(z>-.95&&Math.abs(x)<8):(Math.abs(x+1)<11&&z>-16);
+  if(clear||(!young&&bank(x,z)<1.20))continue;
+  tree(m,x,z,height(x,z),2.1+r()*(cave?3.5:4.5),i*29+23);
+ }
+ if(water||young)for(let i=0;i<65;i++){
+  const a=r()*tau, distance=.97+r()*.31;
+  const x=young?1.6+Math.cos(a)*1.25*distance:(cave?-3:3.1)+Math.cos(a)*(cave?6.7:3.7)*distance;
+  const z=young?-.8+Math.sin(a)*1.08*distance:(cave?-6.6:-2.9)+Math.sin(a)*(cave?4.3:2.95)*distance;
+  if(i%3===0)m.ell(add(point(x,z),V(0,.05,0)),V(.13+r()*.36,.09+r()*.25,.16+r()*.34),mul(stone,.71+r()*.27),2,8,5,.19);
+  else if(i%4===0)plant(m,x,height(x,z),z,.33+r()*.34,i*31,true);
+ }
+ if(scene==='park'){
+  const corners=[V(-12,0,5.5),V(12,0,5.5),V(12,0,-10.0),V(-12,0,-10.0)];
+  if(!b||b.fence)for(let i=0;i<4;i++)barrier(m,corners[i],corners[(i+1)%4]);
+  if(!b||b.gate){
+  path(m,[V(-22,.27,12),V(-12,.27,8.0),V(-6,.27,7.3),V(2,.27,7.55),V(8.5,.27,7.75),V(15,.27,10),V(23,.27,12.5)],2.3,wood,true);
+  pavilion(m,-6.8,7.10);
+  const trailEdges=[V(-12,0,9.24),V(-6,0,8.52),V(2,0,8.78),V(8.5,0,8.96),V(15,0,11.23)];
+  for(let i=1;i<trailEdges.length;i++){
+   const a=trailEdges[i-1],b=trailEdges[i],span=Math.ceil(Math.hypot(...sub(b,a))/1.55);
+   for(let j=0;j<span;j++){
+    const p=mix(a,b,j/span);
+    m.box(add(p,V(0,.60,0)),V(.085,.67,.085),wood,2);
+   }
+   for(const h of [.59,.91])m.tube([[add(a,V(0,h,0)),.038],[add(b,V(0,h,0)),.038]],wood,2,6);
+  }
+  for(let i=0;i<36;i++){
+   const x=-12+i*.81,z=9.9+.26*Math.abs(x)+(r()-.5)*1.15;
+   plant(m,x,height(x,z),z,.34+r()*.7,106+i*63,i%2===0);
+  }
+  if(b?.deck)pavilion(m,6.9,7.63);
+  if(!world){
+   const visitors=[[-7.6,6.52,'8c7855'],[-6.3,6.60,'7c9a9d'],[-5.5,6.82,'b07a60'],[-2.8,7.3,'afa486'],[-1.95,7.56,'997454'],[1.9,7.3,'8f997b'],[2.62,7.8,'b77f70'],[7,7.36,'a88d60'],[7.7,8.05,'7c8a9d'],[8.3,7.74,'9e7756']];
+   visitors.forEach(([x,z,c],i)=>person(m,V(x,.32,z),2.45+(i%3)*.65,c,i%4===2?.66:1));
+  }
+  }
+  if(!b||b.refuge){
+   for(let i=0;i<4;i++)tree(m,-10+i*2.35,-6.1+(i%2)*1.35,height(-10+i*2.35,-6.1+(i%2)*1.35),3.7+i*.42,92+i*12);
+   for(let i=0;i<3;i++)tree(m,8.8+i*1.8,-7.2+i*.9,height(8.8+i*1.8,-7.2+i*.9),4.6-i*.2,72+i*3);
+  }
+  if(b?.food)for(const [x,z] of [[-5.8,1.2],[1.3,3.8]]){
+   const y=height(x,z);
+   m.box(V(x,y+.13,z),V(1.35,.24,.68),wood,2);
+   for(let i=0;i<5;i++)m.ell(V(x-.47+i*.22,y+.31,z),V(.20,.15,.25),rgb(i%2?'637c3f':'72834c'),0,8,6,.16);
+  }
+  if(world&&world.discovered<3){
+   for(let i=0;i<19;i++){
+    const a=i/19*tau;
+    if(Math.sin(a)>.32)continue;
+    const [x,z]=[13.0+Math.cos(a)*1.73,.40+Math.sin(a)*1.13];
+    m.ell(V(x,height(x,z)+.48+.38*Math.abs(Math.cos(a)),z),V(.63+r()*.45,.68+r()*1.08,.61+r()*.49),mul(stone,.66+r()*.32),2,8,6,.22);
+   }
+   for(const trail of [[8.6,8.8],[10.1,4.5],[11.4,2.4]]){
+    const [x,z]=trail;
+    for(let i=0;i<3;i++)m.ell(V(x-.17+i*.17,height(x-.17+i*.17,z+.06*Math.abs(i-1))+.025,z+.06*Math.abs(i-1)),V(.085,.021,.12),rgb('564836'),0,7,5);
+    m.ell(V(x,height(x,z)+.026,z+.18),V(.25,.023,.24),rgb('594b38'),0,9,5);
+   }
+  }
+  if(!world){
+   dinosaur(m,point(-2.2,1.8),.16,1.13,'887b61',.06);
+   dinosaur(m,point(6.9,-1.7),-2.84,.93,'7e7861',.58);
+   dinosaur(m,point(1.43,2.40),-.04,.55,'a28a62',.13);
+  }
+ }else if(cave){
+  const rock=rgb('676c62'), dark=rgb('454a43');
+  for(let i=0;i<55;i++){
+   const x=(i%2?1:-1)*(12+r()*13)-2,z=r()*45-32,h=3+r()*8;
+   m.ell(V(x,h*.30,z),V(1.4+r()*4,h*.66,1.6+r()*3),mul(rock,.69+r()*.40),2,9,7,.21);
+  }
+  for(let i=0;i<32;i++){
+   const x=r()*48-24,z=-21-r()*9,h=4+r()*7;
+   m.ell(V(x,h*.55,z),V(2+r()*4,h,2+r()*4),mul(rock,.70+r()*.33),2,9,7,.19);
+  }
+  for(let i=0;i<20;i++){
+   const x=r()*26-9,z=r()*17-4;
+   if(z>2||x<-.8||x>9)m.ell(V(x,10+r()*2,z),V(2+r()*4,2.7+r()*2,1.8+r()*4),mul(dark,.73+r()*.4),2,9,7,.21);
+  }
+  for(let i=0;i<27;i++){
+   const x=r()*31-15,z=r()*25-12;
+   if(Math.abs(x-3)>6||z>7)m.ell(add(point(x,z),V(0,.36,0)),V(.29+r()*1.7,.35+r()*.95,.31+r()*1.1),mul(rock,.65+r()*.34),2,10,7,.21);
+  }
+  for(let i=0;i<13;i++)plant(m,3+(r()-.5)*18,.14,4+r()*7,.53+r()*.77,747+i*91,true);
+  if(!world)person(m,point(5.1,10.05),3.39,'a48548',1,true);
+  if(!world){
+   dinosaur(m,point(-.43,-.65),-.43,1.12,'8d8061',.03);
+   dinosaur(m,point(-5.4,-3.3),-2.45,.89,'7f795f',.68);
+   dinosaur(m,point(-2.78,-1.6),-.55,.56,'a58b65',.18);
+  }
+ }else{
+  for(const [x,z,h] of [[-5,-2,5.2],[-4,-3.8,5.1],[-1,-5.5,4.1],[2.5,-4.7,5.9],[5,-4,4.1],[7,-2.3,5.4],[-6,3,4.3]])tree(m,x,z,height(x,z),h,378+Math.floor(h*12));
+  for(let i=0;i<24;i++){
+   const a=r()*tau,x=Math.cos(a)*(3.0+r()*3),z=Math.sin(a)*(2.55+r()*2)-.7;
+   plant(m,x,height(x,z),z,.38+r()*.53,i*211,true);
+  }
+  for(let i=0;i<18;i++){
+   const a=i/18*tau;
+   const p=V(1.66+.57*Math.cos(a),.045,-.95+.43*Math.sin(a));
+   m.ell(p,V(.22,.075,.08),rgb('736653'),2,9,5,.18);
+  }
+  for(let i=0;i<3;i++)m.ell(V(1.50+i*.223,.117,-.97+.19*(i%2)),V(.13,.16,.11),rgb('f0d7a1'),0,11,8);
+  dinosaur(m,point(-1.65,-1.3),.15,1.09,'82765e',.40);
+  dinosaur(m,point(1.15,1.17),.10,.53,'a98d65',.02);
+ }
+ return new Float32Array(m.data);
+}
+function getFrame(scene,width,height,orbit=0,pitch=0,zoom=1,follow=null){
+ const s=presets[scene],d=sub(s.eye,s.target);
+ const target=follow ? add(s.target,V(follow.x,0,follow.z)) : s.target;
+ const az=Math.atan2(d[0],d[2])+orbit,el=clamp(Math.atan2(d[1],Math.hypot(d[0],d[2]))+pitch,scene==='cave'?-.03:.10,.96);
+ const distance=Math.hypot(...d)*zoom*Math.max(1,Math.sqrt(.98/(width/height)));
+ const eye=add(target,mul(V(Math.sin(az)*Math.cos(el),Math.sin(el),Math.cos(az)*Math.cos(el)),distance));
+ const sunAt=scene==='cave'?V(-2,0,-4):V(0,.2,-1);
+ const light=matMul(ortho(scene==='young'?17:29,scene==='young'?17:27,1,86),look(add(sunAt,mul(s.sun,40)),sunAt));
+ return {eye,proj:matMul(lens(width/height,s.fov),look(eye,target)),light,sun:s.sun,mist:s.mist,cavern:s.cavern};
+}
+
+const guestPaint=['8c7855','7c9a9d','b07a60','afa486','997454','8f997b','b77f70','a88d60','7c8a9d','9e7756'];
+const pathNodes=[[-20,11.2],[-12,8.0],[-6,7.3],[2,7.55],[8.5,7.75],[15,10.0],[23,12.5]];
+function movingGeometry(scene,world,time,rangerAngle,moving){
+ const m=new Mesh();
+ if(!world)return new Float32Array();
+ const cave=scene==='cave';
+ const water=cave||world.buildings.water;
+ const point=(x,z)=>V(x,groundHeight(scene,x,z,water),z);
+ const explorer=cave||world.notes<DinoWorld.observations.length;
+ if(explorer){
+  const ranger=cave?world.caveRanger:world.ranger;
+  const bob=moving?Math.abs(Math.sin(time*8))*.048:0;
+  person(m,add(point(ranger.x,ranger.z),V(0,bob,0)),rangerAngle,'a48548',1,true,moving?time*8:0);
+ }
+ const grazing=.19+.12*Math.sin(time*.85);
+ if(cave){
+  dinosaur(m,point(-.43,-.65),-.43,1.12,'8d8061',grazing);
+  dinosaur(m,point(-5.4,-3.3),-2.45,.89,'7f795f',.57-grazing*.35);
+  dinosaur(m,point(-2.78,-1.6),-.55,.56,'a58b65',grazing);
+ }
+ if(!cave&&world.admitted){
+  dinosaur(m,point(-2.2,1.8),.16,1.13,'887b61',grazing);
+  dinosaur(m,point(6.9,-1.7),-2.84,.93,'7e7861',.61-grazing*.30);
+  if(world.young)dinosaur(m,point(1.43,2.40),-.04,.55,'a28a62',grazing);
+  else if(world.care>=8)for(let i=0;i<3;i++)m.ell(add(point(-4.3+i*.22,-3.6),V(0,.15,0)),V(.13,.16,.11),rgb('f0d7a1'),0,10,7);
+ }
+ for(const v of world.visitors){
+  const age=Math.max(0,time-v.entered),progress=age<8?age*.35:age<10?2.8:2.8+(age-10)*.215;
+  const index=Math.min(pathNodes.length-2,Math.floor(progress)),t=clamp(progress-index,0,1);
+  const a=pathNodes[index],b=pathNodes[index+1],lane=(v.id%3-1)*.52;
+  const xyz=V(a[0]+(b[0]-a[0])*t,.32,a[1]+(b[1]-a[1])*t+lane);
+  const waiting=age>=8&&age<10;
+  const heading=waiting?Math.PI:Math.atan2(b[0]-a[0],b[1]-a[1]);
+  person(m,xyz,heading,guestPaint[v.id%guestPaint.length],v.id%4===2?.72:1,false,waiting?0:age*8);
+ }
+ return new Float32Array(m.data);
+}

@@ -1,0 +1,103 @@
+name: Android CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a signed APK after the device test
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: meidinoworld-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: node tests/world.cjs
+      - run: sdkmanager "platforms;android-35" "build-tools;36.0.0" "platform-tools"
+      - name: Build and verify signed debug APK
+        run: bash scripts/build-android.sh debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MeiDinoWorld-debug
+          path: build/*-debug.apk
+          if-no-files-found: error
+
+  device:
+    runs-on: ubuntu-latest
+    needs: build
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: MeiDinoWorld-debug
+          path: build
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: |
+            adb install build/*-debug.apk
+            adb shell svc wifi disable
+            adb shell svc data disable
+            node tests/android-smoke.cjs
+
+  release:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.publish) ||
+       (github.event_name == 'push' && contains(github.event.head_commit.message, '[release]')))
+    needs: [build, device]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: sdkmanager "platforms;android-35" "build-tools;36.0.0"
+      - name: Sign release with the repository key
+        env:
+          MEIDINOWORLD_SIGNING_JSON: ${{ secrets.MEIDINOWORLD_SIGNING_JSON }}
+        run: python3 scripts/sign-release.py
+      - name: Publish APK and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION=$(sed -n 's/^versionName=//p' version.properties)
+          APK="MeiDinoWorld-$VERSION.apk"
+          (cd build && sha256sum "$APK" > "$APK.sha256")
+          gh release create "v$VERSION" "build/$APK" "build/$APK.sha256" \
+            --target "$GITHUB_SHA" --title "MeiDinoWorld $VERSION" --generate-notes
