@@ -53,6 +53,7 @@ class DinoRenderer {
     this.skyCavern = gl.getUniformLocation(this.skyProgram, "cavern");
     this.staticMesh = this.createBuffer();
     this.entities = this.createBuffer();
+    this.wildlife = this.createBuffer();
     this.depth = gl.createTexture();
     this.shadowMap = gl.createFramebuffer();
     this.shadowSize = 1536;
@@ -128,11 +129,16 @@ class DinoRenderer {
 
   setEntities(data) {
     this.upload(this.entities, data, this.gl.DYNAMIC_DRAW);
-    this.refreshShadow = true;
+    this.entitiesChanged = true;
   }
 
-  drawMeshes() {
-    for (const target of [this.staticMesh, this.entities]) {
+  setWildlife(data) {
+    this.upload(this.wildlife, data, this.gl.DYNAMIC_DRAW);
+  }
+
+  drawMeshes(includeMoving = true) {
+    const meshes = includeMoving ? [this.staticMesh, this.entities, this.wildlife] : [this.staticMesh];
+    for (const target of meshes) {
       if (!target.count) continue;
       this.gl.bindVertexArray(target.vao);
       this.gl.drawArrays(this.gl.TRIANGLES, 0, target.count);
@@ -141,22 +147,25 @@ class DinoRenderer {
 
   draw(frame, time) {
     const { gl, canvas } = this;
-    const scale = Math.min(window.devicePixelRatio || 1, 1.35, 1550 / Math.max(canvas.clientWidth, canvas.clientHeight, 1));
+    const expedition = frame.cavern > 0;
+    const scale = Math.min(window.devicePixelRatio || 1, expedition ? 1 : 1.35,
+      (expedition ? 980 : 1550) / Math.max(canvas.clientWidth, canvas.clientHeight, 1));
     const width = Math.max(1, Math.round(canvas.clientWidth * scale));
     const height = Math.max(1, Math.round(canvas.clientHeight * scale));
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
     }
-    if (this.refreshShadow) {
+    if (this.refreshShadow || (!expedition && this.entitiesChanged)) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowMap);
       gl.viewport(0, 0, this.shadowSize, this.shadowSize);
       gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.useProgram(this.shadowProgram);
       gl.uniformMatrix4fv(this.shadowLocation, false, frame.light);
-      this.drawMeshes();
+      this.drawMeshes(!expedition);
       this.refreshShadow = false;
     }
+    this.entitiesChanged = false;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, width, height);
     gl.clearColor(...frame.mist, 1);

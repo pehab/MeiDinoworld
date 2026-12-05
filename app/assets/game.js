@@ -21,7 +21,7 @@ const keyMap = { ArrowUp:"up", w:"up", ArrowDown:"down", s:"down", ArrowLeft:"le
 let slots, world, renderer, gameTime = 0, accumulator = 0, last = 0, lastEntities = -1;
 let orbit = 0, pitch = 0, zoom = 1, angle = 3.14, drag, toastTimer;
 let sceneDirty = true, sceneKey = "", cameraDirty = true, panelMode = "", near = false, recovering = false;
-let contextLost = false, previousFrame = null, wasMoving = false;
+let contextLost = false, previousFrame = null, wasMoving = false, lastWildlife = -1;
 
 function loadSlots() {
   try {
@@ -265,11 +265,9 @@ function move(seconds) {
   if (!x && !z) return false;
   const { front, right } = orientation(), speed = 5.0 * seconds / Math.hypot(x,z);
   const dx = (front[0]*z+right[0]*x)*speed, dz = (front[1]*z+right[1]*x)*speed;
-  const p = position(), cave = world.area === "cave", expedition = world.area !== "park";
-  const nextX = clamp(p.x + dx, expedition ? -9 : 1, expedition ? 10 : 16);
-  const nextZ = clamp(p.z + dz, expedition ? -2.35 : -.8, expedition ? 13 : 14);
-  if (!cave || groundHeight("cave",nextX,p.z,true) > -.43) p.x = nextX;
-  if (!cave || groundHeight("cave",p.x,nextZ,true) > -.43) p.z = nextZ;
+  const p = position(), expedition = world.area !== "park";
+  p.x = clamp(p.x + dx, expedition ? -9 : 1, expedition ? 10 : 16);
+  p.z = clamp(p.z + dz, expedition ? -2.35 : -.8, expedition ? 13 : 14);
   angle = Math.atan2(dx,dz);
   return true;
 }
@@ -299,8 +297,15 @@ function tick(timestamp) {
     sceneDirty = false;
     cameraDirty = true;
     lastEntities = -1;
+    lastWildlife = -1;
+    if (scene !== "cave" && scene !== "grove") renderer.setWildlife(new Float32Array());
   }
-  const animate = world && (moving || world.area !== "park" || world.admitted || lastEntities < 0);
+  if ((scene === "cave" || scene === "grove") && (lastWildlife < 0 || gameTime - lastWildlife > .32)) {
+    renderer.setWildlife(expeditionWildlife(scene, gameTime));
+    lastWildlife = gameTime;
+    cameraDirty = true;
+  }
+  const animate = world && (moving || (!explorer() && world.admitted) || lastEntities < 0);
   if (lastEntities < 0 || stopped || (animate && gameTime - lastEntities > .085)) {
     renderer.setEntities(movingGeometry(scene,world,gameTime,angle,moving));
     lastEntities = gameTime;
@@ -314,8 +319,8 @@ function tick(timestamp) {
   if (explorer()) {
     const p = position(), away = world.area !== "park";
     follow = {
-      x: (p.x-(away?5.1:8.6))*(away?.69:1),
-      z: (p.z-(away?10.05:11.6))*(away?.70:1)
+      x: (p.x-(away?5.1:8.6))*(scene==="grove"?.69:1),
+      z: (p.z-(away?10.05:11.6))*(scene==="grove"?.70:1)
     };
   }
   const frame = getFrame(scene,Math.max(canvas.clientWidth,1),Math.max(canvas.clientHeight,1),orbit,pitch,zoom,follow);
@@ -325,7 +330,8 @@ function tick(timestamp) {
   cameraDirty = false;
 }
 function setZoom(next) {
-  zoom = clamp(next,.53,1.75);
+  const cave = getScene() === "cave";
+  zoom = clamp(next,cave?.74:.53,cave?1.27:1.75);
   cameraDirty = true;
 }
 function clearControls() {
@@ -375,8 +381,10 @@ function setupControls() {
   });
   canvas.addEventListener("pointermove",event => {
     if (drag?.id !== event.pointerId) return;
-    orbit = clamp(orbit-(event.clientX-drag.x)*.006,-1.62,1.62);
-    pitch = clamp(pitch+(event.clientY-drag.y)*.005,-.55,.65);
+    const cave = getScene() === "cave";
+    const turnLimit = cave ? .62 : 1.62;
+    orbit = clamp(orbit-(event.clientX-drag.x)*.006,-turnLimit,turnLimit);
+    pitch = clamp(pitch+(event.clientY-drag.y)*.005,cave?-.17:-.55,cave?.22:.65);
     drag.x=event.clientX;
     drag.y=event.clientY;
     cameraDirty=true;
