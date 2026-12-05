@@ -60,7 +60,7 @@ async function main() {
     const until = performance.now() + 12000;
     while ((typeof renderer === "undefined" || !renderer) && performance.now() < until)
       await new Promise(resolve => setTimeout(resolve,50));
-    const saves=World.load(localStorage).worlds;
+    const saves=World.load(saveStorage).worlds;
     return saves.length===2 && saves.find(save=>save.name==="Farnwald")?.young===true;
   })()`));
   if(!reopened)throw new Error("Android saves were lost after restarting the app");

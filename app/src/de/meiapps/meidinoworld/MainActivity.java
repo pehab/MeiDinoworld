@@ -1,11 +1,13 @@
 package de.meiapps.meidinoworld;
 
 import android.app.Activity;
+import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.WindowInsets;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
@@ -28,6 +30,7 @@ public final class MainActivity extends Activity {
         WebView.setWebContentsDebuggingEnabled(debuggable);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
+        web.addJavascriptInterface(new WorldSaves(getSharedPreferences("meidinoworld-worlds", MODE_PRIVATE)), "DinoSaves");
         web.getSettings().setAllowFileAccess(false);
         web.getSettings().setAllowContentAccess(false);
         web.getSettings().setSupportMultipleWindows(false);
@@ -61,6 +64,27 @@ public final class MainActivity extends Activity {
         setContentView(web);
         hideBars();
         web.loadUrl("https://" + HOST + "/");
+    }
+
+    /**
+     * The app serves only its bundled pages and scripts. The bridge exposes one local save
+     * slot and acknowledges a write only once Android has committed it to disk.
+     */
+    public static final class WorldSaves {
+        private static final String WORLDS = "worlds-v1";
+        private final SharedPreferences preferences;
+
+        WorldSaves(SharedPreferences preferences) {
+            this.preferences = preferences;
+        }
+
+        @JavascriptInterface public String readWorlds() {
+            return preferences.getString(WORLDS, null);
+        }
+
+        @JavascriptInterface public boolean writeWorlds(String json) {
+            return json != null && preferences.edit().putString(WORLDS, json).commit();
+        }
     }
 
     private static String assetType(String asset) {

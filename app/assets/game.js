@@ -5,6 +5,16 @@ const canvas = $("scene");
 const game = $("game");
 const panel = $("panel");
 const World = DinoWorld;
+const saveStorage = globalThis.DinoSaves ? {
+  getItem(key) {
+    const saved = DinoSaves.readWorlds();
+    if (typeof saved === "string") return saved;
+    return localStorage.getItem(key);
+  },
+  setItem(_key, value) {
+    if (!DinoSaves.writeWorlds(value)) throw new Error("Android storage unavailable");
+  }
+} : localStorage;
 const pressed = new Set();
 const touch = new Map();
 const keyMap = { ArrowUp:"up", w:"up", ArrowDown:"down", s:"down", ArrowLeft:"left", a:"left", ArrowRight:"right", d:"right" };
@@ -15,7 +25,7 @@ let contextLost = false, previousFrame = null, wasMoving = false;
 
 function loadSlots() {
   try {
-    slots = World.load(localStorage);
+    slots = World.load(saveStorage);
     return true;
   } catch (error) {
     $("menu-error").textContent = error.message || "Die Spielstände sind derzeit nicht lesbar.";
@@ -25,7 +35,7 @@ function loadSlots() {
 }
 function persist() {
   try {
-    World.save(localStorage, slots);
+    World.save(saveStorage, slots);
     return true;
   } catch {
     const message = "Der Spielstand konnte nicht gespeichert werden. Prüfe den freien Speicher.";

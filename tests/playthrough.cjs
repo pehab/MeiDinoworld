@@ -83,7 +83,7 @@ async function playthrough() {
   check(first,"First world missing");
   first.click();
   check(world.id===originalId&&world.young&&world.cash===priorCash,"First world progress not restored");
-  const stored=World.load(localStorage);
+  const stored=World.load(saveStorage);
   check(stored.worlds.length===2&&stored.worlds.find(w=>w.id===originalId)?.young,"Worlds were not saved");
   return { dinosaurs:3, paidVisitors:world.admittedVisitors, income:world.income, savedWorlds:2 };
 }

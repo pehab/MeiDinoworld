@@ -3,7 +3,7 @@
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
     <uses-feature android:glEsVersion="0x00030000" android:required="true"/>
     <uses-permission android:name="android.permission.INTERNET"/>
-    <application android:allowBackup="true" android:icon="@drawable/dino_icon"
+    <application android:allowBackup="false" android:icon="@drawable/dino_icon"
         android:label="MeiDinoWorld" android:supportsRtl="true" android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true"
