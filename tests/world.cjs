@@ -304,8 +304,8 @@ assert.equal(g.startTour(resumed),false);
 scene.river=resumed;
 assert.ok(vm.runInContext('geometry("river",river).length',scene)>0);
 assert.ok(vm.runInContext('expeditionWildlife("river",0).length',scene)>0);
-assert.notDeepEqual(vm.runInContext('iguanoActivity(river,4,0).position',scene),
-  vm.runInContext('iguanoActivity(river,18,0).position',scene));
+assert.notDeepEqual(vm.runInContext('habitatActivity(river,"iguano",4,0).position',scene),
+  vm.runInContext('habitatActivity(river,"iguano",18,0).position',scene));
 console.log("River clues, ford, habitat activity, tour completion, saved tours and route removal passed.");
 
 
@@ -428,3 +428,18 @@ assert.equal(album.photoIncome,g.photoPayment);
 assert.equal(g.shopItems(album,"souvenir").at(-1).name,"Triceratops-Fotokarte");
 g.save(storage,{worlds:[album],last:album.id});
 assert.deepEqual(g.load(storage).worlds[0].photos.tric,{wild:examplePhoto,park:examplePhoto});
+
+assert.ok(g.build(continued,"garden",{x:-15,z:12}));
+continued.stock=0;
+g.advance(continued,g.growthTime-1);
+assert.equal(continued.stock,0);
+g.advance(continued,1);
+assert.equal(continued.stock,1);
+assert.equal(continued.garden.harvest,1);
+continued.stock=g.stockLimit;
+g.advance(continued,g.growthTime+1);
+assert.equal(continued.garden.harvest,1);
+continued.stock--;
+g.advance(continued,1);
+assert.equal(continued.stock,g.stockLimit);
+assert.equal(continued.garden.harvest,2);

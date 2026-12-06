@@ -10,6 +10,8 @@ Im Besucher-Reiter siehst du, ob Gäste Sitzplätze oder einen Imbiss am Weg fin
 
 Auf Expedition kannst du nach einer Beobachtung mit Fernglas und Kamera näher hinsehen. Parkfotos ergänzen das Feldbuch, lassen sich als Auftrag fürs Parkplakat abgeben und erscheinen im Souvenirstand als Fotokarten. Am verbundenen Aussichtspunkt können Gäste die Fotos ansehen.
 
+Die Gärtnerei versorgt das Futterlager mit eigenen Pflanzen. Die Dino-Familien wechseln sichtbar zwischen Wasser, Futter und Rückzug. Im Tier-Reiter helfen Symbole dabei, die Versorgung zu prüfen.
+
 ## Spielen
 
 Veröffentlichte APKs findest du unter [GitHub Releases](https://github.com/pehab/MeiDinoworld/releases). Auf dem Gerät wird Android ab Version 8 mit einem aktuellen Android System WebView und WebGL 2 benötigt. Welten, Parkkasse und Tierpflege werden nur auf dem Gerät gespeichert. Die Schaltfläche „Nach Updates suchen“ fragt die neueste GitHub-Veröffentlichung ab und öffnet einen verfügbaren APK-Download im Browser.

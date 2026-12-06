@@ -428,7 +428,7 @@ function renderParkPlan(container) {
       const site=World.placement(world,kind);
       if(site && kind!==key)drawRect(World.mapFootprint(world,kind,site),"#6b8d95","#d0ddd4");
     }
-    for(const [kind,title] of [["gate","Eingang"],["snack","Imbiss"],["souvenir","Souvenirs"],["deck","Aussicht"],["riverView","Ufersteg"],["feedStore","Futterlager"]]){
+    for(const [kind,title] of [["gate","Eingang"],["snack","Imbiss"],["souvenir","Souvenirs"],["deck","Aussicht"],["riverView","Ufersteg"],["feedStore","Futterlager"],["garden","Gärtnerei"]]){
       const site=World.placement(world,kind);
       if (site && kind!==key) {
         drawRect(site,"#b98553","#f4db9d");
@@ -755,6 +755,7 @@ function renderAnimals(target) {
   target.append(choices);
   const id=animalChoice,rule=World.speciesInfo[id],animals=World.herd(world,id);
   if(animals.admitted){
+    panelText(target,"💧 Wasser ✓ · 🌿 Futter "+(animals.feed<=32?"knapp":"✓")+" · 🌳 Rückzug ✓");
     const supply=world.stock>0?"1 Portion aus dem Lager":rule.feed+" €";
     panelRow(target,rule.name+" füttern","🌿 Futter "+animals.feed+" % · "+supply,
       (world.stock>0||world.cash>=rule.feed)&&animals.feed<90,()=>{
@@ -825,6 +826,11 @@ function renderStaff(target) {
     });
   }
   renderBuilding(target,"feedStore");
+  renderBuilding(target,"garden");
+  if(world.buildings.garden){
+    const state=world.stock>=World.stockLimit?"Lager voll":"Nächste Ernte in "+Math.max(1,world.garden.next-world.clock)+" s";
+    panelText(target,"🌱 "+state+" · "+world.garden.harvest+" Portionen geerntet");
+  }
   if(world.buildings.feedStore)panelRow(target,"Futter auf Vorrat kaufen",
     World.bulkSize+" Portionen für "+World.bulkPrice+" € · Lager "+world.stock+"/"+World.stockLimit,
     World.canBuyStock(world),()=>{
@@ -929,8 +935,8 @@ function tick(timestamp) {
     lastWildlife = wildlifeKey;
     cameraDirty = true;
   }
-  const animate = world && (moving || (!exploringAnimalArea && (world.visitors.length || world.iguano.admitted || world.tours.started!==null || world.staff.length)) || lastEntities < 0);
-  if (lastEntities < 0 || stopped || (animate && gameTime - lastEntities > .12)) {
+  const animate = world && (moving || (!exploringAnimalArea && (world.visitors.length || parkAnimals || world.tours.started!==null || world.staff.length)) || lastEntities < 0);
+  if (lastEntities < 0 || stopped || (animate && gameTime - lastEntities > (World.countDinos(world)>6?.19:.12))) {
     renderer.setEntities(movingGeometry(scene,world,gameTime,angle,moving,visit));
     lastEntities = gameTime;
     cameraDirty = true;
