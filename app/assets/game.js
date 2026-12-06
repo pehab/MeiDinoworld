@@ -22,7 +22,7 @@ let slots, world, renderer, gameTime = 0, accumulator = 0, last = 0, lastEntitie
 let orbit = 0, pitch = 0, zoom = 1, angle = 3.14, drag, toastTimer;
 let sceneDirty = true, sceneKey = "", cameraDirty = true, panelMode = "", near = false, recovering = false;
 let contextLost = false, previousFrame = null, wasMoving = false, lastWildlife = null;
-let pendingDeletion = null;
+let pendingDeletion = null, pendingPhoto = null, soundContext = null;
 let shownHint = null, parkTab = "animals", animalChoice = "tric";
 const parkTabs = [
   ["build","▥","Bauen"],["animals","🦕","Tiere"],["visitors","👥","Besucher"],["explore","⌖","Erkunden"],["cash","€","Kasse"]
@@ -106,10 +106,12 @@ function confirmWorldDeletion(){
   ($("world-list").querySelector(".world-entry")??$("world-name")).focus();
 }
 function resetCamera() {
+  pendingPhoto=null;
   shownHint = null;
   orbit = 0;
   pitch = 0;
   zoom = 1;
+  $("binoculars").setAttribute("aria-pressed","false");
   angle = 3.14;
   previousFrame = null;
   wasMoving = false;
@@ -175,7 +177,11 @@ function updateHud() {
   $("build-open").hidden = visit ? world.area !== "park" : Boolean(explorer());
   $("book-open").hidden = Boolean(visit);
   $("guest-bag").hidden = !visit;
-  if(!visit)$("rally-stamp").hidden=true;
+  $("binoculars").hidden=Boolean(visit)||!World.animalArea(world.area);
+  if(!visit){
+    $("rally-stamp").hidden=true;
+    $("photo-open").hidden=!World.wildPhotoSpecies(world);
+  }
   $("menu-open").textContent = visit ? "Besuch beenden" : "Welten";
   $("build-open").textContent = visit ? "Park gestalten" : world.buildings.gate ? "Park verwalten" : "Park bauen";
   const target = visit ? null : World.objective(world);
@@ -215,15 +221,18 @@ function updateObjective(frame) {
   const marker=$("marker");
   if (visit) {
     const shop = World.guestShop(world, visit.position);
-    $("interact").hidden = !shop;
-    if (shop) $("interact").textContent = World.shops[shop].name;
+    const gallery=!shop&&World.galleryNear(world,visit.position);
+    $("interact").hidden = !shop&&!gallery;
+    if (shop||gallery) $("interact").textContent = shop?World.shops[shop].name:"Fotoausstellung";
     const spot=World.rallySpot(world,visit.position,6);
+    $("photo-open").hidden=!World.rallySpot(world,visit.position,1.95,true);
     $("rally-stamp").hidden=!(spot&&spot.distance<=1.95);
     marker.textContent="🦕";
     if(spot)placeOverlay(marker,frame,spot.x,.56,spot.z);
     else marker.hidden=true;
     return;
   }
+  if(world)$("photo-open").hidden=!World.wildPhotoSpecies(world);
   const target = world && World.objective(world);
   if (!target) {
     $("marker").hidden = $("interact").hidden = true;
@@ -259,6 +268,7 @@ function interact() {
   if (visit) {
     const key = World.guestShop(world, visit.position);
     if (key) openPanel(key);
+    else if(World.galleryNear(world,visit.position))openPanel("gallery");
     return;
   }
   const old = world.area;
@@ -270,6 +280,68 @@ function interact() {
   persist();
   updateHud();
   cameraDirty = true;
+}
+function requestPhoto(id,source){
+  if(!world||!id)return;
+  pendingPhoto={id,source};
+  if(panel.open)panel.close();
+  cameraDirty=true;
+}
+function capturePhoto(scene,frame){
+  const shot=pendingPhoto;
+  pendingPhoto=null;
+  const site=shot.source==="park"?World.placement(world,World.speciesInfo[shot.id].pen):null;
+  if(shot.source==="park"&&!site)return;
+  const river=scene==="river";
+  const target=site?V(site.x,.7,site.z):V(-1.5,.75,river?-2:-1.6);
+  const reach=site?Math.max(7,site.width*.53):8.6;
+  const eye=add(target,V(reach*.71,reach*.48,reach));
+  const image=document.createElement("canvas");
+  image.width=256;
+  image.height=170;
+  const context=image.getContext("2d");
+  try{
+    const aspect=canvas.width/canvas.height;
+    const photoFrame={...frame,eye,proj:matMul(lens(aspect,aspect<1?63:47),look(eye,target))};
+    renderer.draw(photoFrame,gameTime);
+    const cropW=Math.min(canvas.width,canvas.height*image.width/image.height);
+    const cropH=Math.min(canvas.height,canvas.width*image.height/image.width);
+    context.drawImage(canvas,(canvas.width-cropW)/2,(canvas.height-cropH)/2,cropW,cropH,0,0,image.width,image.height);
+    const saved=World.savePhoto(world,shot.id,shot.source,image.toDataURL("image/jpeg",.76));
+    if(saved)changed("Foto von "+World.speciesInfo[shot.id].name+" gespeichert.");
+    else notice("Das Foto konnte nicht gespeichert werden.");
+  }catch{
+    notice("Das Foto konnte nicht gespeichert werden.");
+  }
+}
+function photoImage(target,source,description){
+  const image=document.createElement("img");
+  image.className="album-photo";
+  image.src=source;
+  image.alt=description;
+  target.append(image);
+}
+async function playDinoCall(id){
+  const Audio=globalThis.AudioContext??globalThis.webkitAudioContext;
+  if(!Audio)return;
+  try {
+    soundContext??=new Audio();
+    await soundContext.resume();
+    const voices={tric:[75,56],stego:[114,82],ankylo:[62,44],para:[235,104],iguano:[168,91]};
+    const [high,low]=voices[id],start=soundContext.currentTime;
+    const tone=soundContext.createOscillator(),gain=soundContext.createGain();
+    tone.type="triangle";
+    tone.frequency.setValueAtTime(low,start);
+    tone.frequency.exponentialRampToValueAtTime(high,start+.22);
+    tone.frequency.exponentialRampToValueAtTime(low,start+.85);
+    gain.gain.setValueAtTime(.001,start);
+    gain.gain.exponentialRampToValueAtTime(.22,start+.14);
+    gain.gain.exponentialRampToValueAtTime(.001,start+.88);
+    tone.connect(gain);gain.connect(soundContext.destination);
+    tone.start(start);tone.stop(start+.91);
+  }catch{
+    notice("Der Ruf konnte nicht abgespielt werden.");
+  }
 }
 function panelRow(container, title, caption, enabled, callback) {
   const button = document.createElement("button");
@@ -487,6 +559,15 @@ function renderPanel() {
   }
   target.replaceChildren();
   if (visit) {
+    if(panelMode==="gallery"){
+      $("panel-title").textContent="Fotoausstellung";
+      for(const [id,photos] of Object.entries(world.photos)){
+        const name=World.speciesInfo[id].name;
+        panelText(target,name);
+        for(const [kind,image] of Object.entries(photos))photoImage(target,image,name+(kind==="wild"?" in der geheimen Welt":" im Park"));
+      }
+      return;
+    }
     const shop = World.shops[panelMode];
     $("panel-title").textContent = shop?.name ?? "Besucherpass";
     if (!shop) {
@@ -501,11 +582,16 @@ function renderPanel() {
       }
       const items=Object.entries(world.souvenirs);
       if(items.length)panelText(target,"Mitbringsel");
-      for(const [name,count] of items)panelText(target,count+" × "+name);
+      for(const [name,count] of items){
+        panelText(target,count+" × "+name);
+        const card=World.shopItems(world,"souvenir").find(item=>item.name===name&&item.photo);
+        if(card)photoImage(target,card.photo,name);
+      }
       return;
     }
     panelText(target, visit.wallet + " € Spielgeld");
-    shop.items.forEach((item, index) => {
+    World.shopItems(world,panelMode).forEach((item, index) => {
+      if(item.photo)photoImage(target,item.photo,item.name);
       panelRow(target, item.name, item.price + " € Spielgeld", visit.wallet >= item.price, () => {
         const name = World.guestPurchase(world, visit, panelMode, index);
         if (name) changed(name + " gekauft.");
@@ -544,6 +630,9 @@ function renderPanel() {
       if(id!=="tric"&&!animals.notes&&(!animals.trail||id==="iguano"))continue;
       panelText(target,rule.name+" · "+animals.notes+" von "+rule.notes.length+" Beobachtungen");
       rule.notes.forEach((note,i)=>panelText(target,(note.icon?note.icon+" ":"")+(i<animals.notes?note.title+" · "+note.note:"○ "+note.title)));
+      if(animals.notes>0)panelRow(target,"🔊 "+rule.name+"-Ruf","Spielklang anhören",true,()=>playDinoCall(id));
+      for(const [kind,image] of Object.entries(world.photos[id]??{}))
+        photoImage(target,image,rule.name+(kind==="wild"?" in der geheimen Welt":" im Park"));
     }
     return;
   }
@@ -630,7 +719,7 @@ function renderCash(target) {
   const ledger=document.createElement("dl");
   ledger.className="park-ledger";
   for(const [label,amount] of [["Kasse",world.cash],["Eintritt",world.income],["Verkaufsstände",world.shopIncome],
-    ["Führungen",world.tours.income],["Trinkgeld",world.visitorTips],["Ausgaben für Futter",e.food],["Gehälter",e.wages],["Unterhalt",e.park]]){
+    ["Führungen",world.tours.income],["Trinkgeld",world.visitorTips],["Fotoaufträge",world.photoIncome],["Ausgaben für Futter",e.food],["Gehälter",e.wages],["Unterhalt",e.park]]){
     const name=document.createElement("dt"),value=document.createElement("dd");
     name.textContent=label;
     value.textContent=amount+" €";
@@ -670,6 +759,12 @@ function renderAnimals(target) {
     panelRow(target,rule.name+" füttern","🌿 Futter "+animals.feed+" % · "+supply,
       (world.stock>0||world.cash>=rule.feed)&&animals.feed<90,()=>{
         if(World.feed(world,id))changed("Die Futterplätze sind wieder voll.");
+      });
+    panelRow(target,"📷 Parkfoto von "+rule.name,"Ein Bild fürs Feldbuch und den Souvenirstand",true,()=>requestPhoto(id,"park"));
+    const paid=world.photoJobs[id];
+    panelRow(target,"Parkplakat · "+rule.name,paid?"Auftrag abgeschlossen":"Ein Parkfoto abgeben · "+World.photoPayment+" €",
+      !paid&&Boolean(world.photos[id]?.park),()=>{
+        if(World.claimPhotoJob(world,id))changed("Fotoauftrag abgeschlossen. +"+World.photoPayment+" €");
       });
     if(world.staff.length)renderKeeperAssignment(target,id);
   }else{
@@ -853,6 +948,7 @@ function tick(timestamp) {
     follow = { x: p.x-origin.x, z: p.z-origin.z };
   }
   const frame = getFrame(scene,Math.max(canvas.clientWidth,1),Math.max(canvas.clientHeight,1),orbit,pitch,zoom,follow);
+  if(pendingPhoto)capturePhoto(scene,frame);
   renderer.draw(frame, gameTime);
   lastDraw = timestamp;
   previousFrame = frame;
@@ -912,6 +1008,17 @@ function setupControls() {
     $("delete-world").close();
   });
   $("delete-world").addEventListener("cancel",()=>{pendingDeletion=null;});
+  $("binoculars").addEventListener("click",()=>{
+    if(!world||!World.animalArea(world.area)||visit)return;
+    const closeup=zoom>.85;
+    setZoom(closeup?.74:1);
+    $("binoculars").setAttribute("aria-pressed",String(closeup));
+  });
+  $("photo-open").addEventListener("click",()=>{
+    if(!world||panel.open)return;
+    const id=visit?World.rallySpot(world,visit.position,1.95,true)?.species:World.wildPhotoSpecies(world);
+    requestPhoto(id,visit?"park":"wild");
+  });
   $("rally-stamp").addEventListener("click",()=>{
     if(!visit||panel.open)return;
     const result=World.stampDino(world,visit.position);

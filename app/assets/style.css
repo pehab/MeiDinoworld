@@ -46,3 +46,4 @@ dialog{background:#1b291ef7;color:inherit;border:1px solid #9caa74;border-radius
 @media(max-width:390px){.world-entry small{display:none}.world-row{gap:4px}.world-row>button{padding-inline:7px}}
 #visitor-bubble{position:absolute;z-index:3;transform:translate(-50%,-100%);pointer-events:none;background:#f5efd7;color:#27372b;padding:4px 7px;border-radius:8px;border:1px solid #576744;font-size:15px;line-height:1;white-space:nowrap}
 #visitor-bubble:after{content:"";position:absolute;left:45%;top:100%;border:5px solid transparent;border-top-color:#f5efd7}
+.album-photo{display:block;width:min(100%,256px);height:auto;margin:1px 0 7px;border-radius:8px;border:1px solid var(--border)}
