@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="color-scheme" content="dark">
   <title>MeiDinoWorld</title>
   <link rel="stylesheet" href="style.css">
@@ -61,6 +61,8 @@
       <div id="actions">
         <button id="interact" class="primary" type="button" hidden></button>
         <button id="guest-bag" class="glass" type="button" hidden>Besucherpass</button>
+        <button id="binoculars" class="glass icon-button" type="button" aria-label="Fernglas" aria-pressed="false" hidden>🔍</button>
+        <button id="photo-open" class="glass icon-button" type="button" aria-label="Dino fotografieren" hidden>📷</button>
         <button id="rally-stamp" class="primary" type="button" hidden>🦕 Stempeln</button>
         <button id="book-open" class="glass" type="button">Feldbuch</button>
         <button id="build-open" class="primary" type="button" hidden>Park bauen</button>

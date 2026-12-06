@@ -175,6 +175,7 @@
   const tourDuration=22;
   const tourRevenue=24;
   const rallyTarget=3;
+  const photoPayment=28;
   const rallyPrize="Dino-Rallye-Abzeichen";
   const visitorWishes={
     bench:{icon:"🪑",label:"Sitzplatz"},
@@ -202,7 +203,7 @@
     return {
       id, name, discovered: 0, notes: 0, area: "park", ranger: start(), caveRanger: caveStart(),
       stego: newStego(), ankylo:newStego(),para:newStego(),iguano:newStego(),tours:newTours(),explorationTarget:1,staff:[],stock:0,expenses:{food:0,wages:0,park:0}, cash: 410, buildings: {}, layout: {}, roads: [], decorations: [], rewards: {}, admitted: false, young: false, feed: 0, care: 0,
-      visitors: [], admittedVisitors: 0, income: 0, shopIncome: 0, visitorTips:0, feedback:[], stamps:[], souvenirs: {}, clock: 0, nextVisit: 1
+      visitors: [], admittedVisitors: 0, income: 0, shopIncome: 0, visitorTips:0, feedback:[], stamps:[], photos:{}, photoJobs:{}, photoIncome:0, souvenirs: {}, clock: 0, nextVisit: 1
     };
   }
   function load(storage) {
@@ -226,6 +227,9 @@
       world.visitorTips ??= 0;
       world.feedback ??= [];
       world.stamps ??= [];
+      world.photos ??= {};
+      world.photoJobs ??= {};
+      world.photoIncome ??= 0;
       world.souvenirs ??= {};
       world.layout ??= {};
       world.decorations ??= [];
@@ -795,11 +799,11 @@
     if(net.gate?.distance<=2.25 && project(point,[[e.x,e.z],[net.gate.x,net.gate.z]]).distance<=1.05)return true;
     return (nearestRoad(point,net.active)?.distance ?? Infinity)<=1.52;
   }
-  function rallySpot(world,point,range=1.95){
+  function rallySpot(world,point,range=1.95,includeStamped=false){
     if(!world.buildings.gate)return null;
     let closest=null;
     for(const [species,route] of Object.entries(navigation(world).routes)){
-      if(world.stamps.includes(species)||!herd(world,species).admitted)continue;
+      if((!includeStamped&&world.stamps.includes(species))||!herd(world,species).admitted)continue;
       const [x,z]=route[(route.length-1)/2];
       const distance=between(point,{x,z});
       if(distance<=range&&(!closest||distance<closest.distance))closest={species,x,z,distance};
@@ -838,11 +842,51 @@
     }
     return nearest;
   }
+  function wildPhotoSpecies(world) {
+    const id=world.area==="cave"?"tric":world.area==="grove"?"stego":region(world.area)?.species;
+    if(!id)return null;
+    const animal=herd(world,id), rule=speciesInfo[id];
+    return animal.notes>0&&rule.notes.slice(0,animal.notes).some(note=>between(note,world.caveRanger)<=4.5)?id:null;
+  }
+  function savePhoto(world,id,source,image) {
+    if(!Object.hasOwn(speciesInfo,id)||!["wild","park"].includes(source)||
+       typeof image!=="string"||image.length>40000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(image))return false;
+    const allowed=source==="wild"?wildPhotoSpecies(world)===id:herd(world,id).admitted;
+    if(!allowed)return false;
+    world.photos[id]={...world.photos[id],[source]:image};
+    return true;
+  }
+  function claimPhotoJob(world,id){
+    if(world.area!=="park"||!Object.hasOwn(speciesInfo,id)||world.photoJobs[id]||!world.photos[id]?.park)return false;
+    world.photoJobs[id]=true;
+    world.cash+=photoPayment;
+    world.photoIncome+=photoPayment;
+    return true;
+  }
+  function galleryNear(world,point){
+    const deck=placement(world,"deck");
+    const access=deck&&nearestRoad(deck,navigation(world).active);
+    return Boolean(access&&access.distance<=3.35&&canInteract(point,access)&&Object.keys(world.photos).length);
+  }
+  function shopItems(world,key){
+    const fixed=shops[key]?.items??[];
+    if(key!=="souvenir")return fixed;
+    const cards=[];
+    for(const [id,rule] of Object.entries(speciesInfo)){
+      const photo=world.photos[id]?.park??world.photos[id]?.wild;
+      if(photo)cards.push({name:rule.name+"-Fotokarte",price:5,photo});
+    }
+    return [...fixed,...cards];
+  }
   function guestPurchase(world, visit, key, index) {
-    const item = shops[key]?.items[index];
+    const item = shopItems(world,key)[index];
     if (!item || guestShop(world,visit.position)!==key || visit.wallet < item.price) return false;
     visit.wallet -= item.price;
     if (key === "souvenir") world.souvenirs[item.name] = (world.souvenirs[item.name] || 0) + 1;
+    if(item.photo){
+      world.shopIncome+=item.price;
+      world.cash+=item.price;
+    }
     return item.name;
   }
   function tourStatus(world) {
@@ -935,7 +979,7 @@
     }
     return [...new Set(events)];
   }
-  const api = { sites, deepAreas, speciesInfo, animalArea, riverFord, canWalkRiver, tourDuration, tourRevenue, tourStatus, startTour, herd, keeperWage, keeperCapacity, upkeepPeriod, bulkSize, bulkPrice, stockLimit, canBuyStock, buyStock, hireKeeper, releaseKeeper, keeperFor, assignKeeper, navigation, observations, stegoNotes, fernTrail, visitorRoute, guestRoute, visitorEntry, visitorPose, visitorWishes, rallySpot, stampDino, rallyTarget, rallyPrize, entry, parkRoads, nearestRoad, roadDistance, roadPrice, roadError, buildRoad, removeRoad, shops, canWalkVisitor, guestShop, guestPurchase, buildings, essentials, stegoEssentials, planBounds, habitatKeys, fixedSites, decor, parkGoals, placement, positionInPen, fixtures, isPlaceable, mapFootprint, placementError, canBuild, claimGoal, exploring, expedition, countDinos, newWorld, load, save, removeWorld, objective,
+  const api = { sites, deepAreas, speciesInfo, animalArea, riverFord, canWalkRiver, tourDuration, tourRevenue, tourStatus, startTour, herd, keeperWage, keeperCapacity, upkeepPeriod, bulkSize, bulkPrice, stockLimit, canBuyStock, buyStock, hireKeeper, releaseKeeper, keeperFor, assignKeeper, navigation, observations, stegoNotes, fernTrail, visitorRoute, guestRoute, visitorEntry, visitorPose, visitorWishes, rallySpot, stampDino, wildPhotoSpecies, savePhoto, galleryNear, shopItems, claimPhotoJob, photoPayment, rallyTarget, rallyPrize, entry, parkRoads, nearestRoad, roadDistance, roadPrice, roadError, buildRoad, removeRoad, shops, canWalkVisitor, guestShop, guestPurchase, buildings, essentials, stegoEssentials, planBounds, habitatKeys, fixedSites, decor, parkGoals, placement, positionInPen, fixtures, isPlaceable, mapFootprint, placementError, canBuild, claimGoal, exploring, expedition, countDinos, newWorld, load, save, removeWorld, objective,
     interact, canInteract, between, unlocked, build, ready, admit, feed, advance };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.DinoWorld = api;
