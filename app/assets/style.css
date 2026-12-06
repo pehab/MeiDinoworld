@@ -47,3 +47,28 @@ dialog{background:#1b291ef7;color:inherit;border:1px solid #9caa74;border-radius
 #visitor-bubble{position:absolute;z-index:3;transform:translate(-50%,-100%);pointer-events:none;background:#f5efd7;color:#27372b;padding:4px 7px;border-radius:8px;border:1px solid #576744;font-size:15px;line-height:1;white-space:nowrap}
 #visitor-bubble:after{content:"";position:absolute;left:45%;top:100%;border:5px solid transparent;border-top-color:#f5efd7}
 .album-photo{display:block;width:min(100%,256px);height:auto;margin:1px 0 7px;border-radius:8px;border:1px solid var(--border)}
+
+#panel.plan-dialog{width:min(97vw,1100px);height:94vh;height:94dvh;max-height:96vh;max-height:96dvh;padding:9px}
+#panel-content.park-plan-layout{display:grid;grid-template-columns:minmax(0,1fr) clamp(176px,28vw,250px);gap:9px;overflow:hidden;flex:1}
+.plan-area{display:grid;grid-template-rows:auto minmax(0,1fr);gap:5px;min-width:0;min-height:0}
+.plan-toolbar,.plan-buttons{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.plan-toolbar button,.plan-buttons button,.plan-tools .plan-dimensions button{min-height:40px;padding:4px 8px;-webkit-tap-highlight-color:transparent}
+.plan-toolbar span{margin-left:auto;font-size:.81rem;color:#ddd5ad}
+#panel .park-plan{width:100%;height:100%;min-height:0;aspect-ratio:auto;border:0;outline-offset:-3px}
+.plan-tools{display:grid;grid-template-rows:minmax(0,1fr) auto;min-width:0;min-height:0;overflow:hidden}
+.plan-options{overflow:auto;overscroll-behavior:contain}
+.plan-tools .panel-info,.plan-status{padding:3px 4px 5px;font-size:.84rem}
+.plan-status{margin:4px 0;background:#283c30;border-radius:6px;color:#e8e4d1}
+.plan-status.invalid{background:#562f2c;color:#ffe0cc}
+.plan-buttons [aria-pressed=true]{background:var(--gold);color:var(--ink);font-weight:750}
+.plan-commit{margin-top:5px}
+.plan-commit .primary{flex:1 0 100%}
+.plan-move button{min-width:39px}
+@media(orientation:portrait){
+  #panel-content.park-plan-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+  .plan-tools{max-height:37vh;max-height:37dvh;grid-template-rows:minmax(0,auto) auto}
+  .plan-commit .primary{flex:0 1 auto}
+}
+@media(orientation:landscape) and (max-height:485px){
+  .plan-tools .panel-info{display:none}
+}

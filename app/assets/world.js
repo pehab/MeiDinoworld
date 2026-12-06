@@ -499,6 +499,22 @@
     });
     return best;
   }
+  function snapRoadPoint(world,point,radius,other) {
+    const roads=parkRoads(world);
+    const valid=mark=>!other||between(other,mark)>=1;
+    const here=nearestRoad(point,roads);
+    if(here&&here.distance<=Math.min(.45,radius)&&valid(here))return {x:here.x,z:here.z};
+    const ends=roads.flatMap(([a,b])=>[a,b]).map(([x,z])=>({x,z}));
+    const gate=placement(world,"gate");
+    if(gate)ends.push(gate);
+    let anchor=null,limit=radius;
+    for(const mark of ends){
+      const distance=between(point,mark);
+      if(distance<=limit&&valid(mark)){limit=distance;anchor=mark;}
+    }
+    const candidate=anchor??(here&&here.distance<=radius&&valid(here)?here:null);
+    return candidate?{x:candidate.x,z:candidate.z}:point;
+  }
   function roadDistance(world,point) {
     return nearestRoad(point,parkRoads(world))?.distance ?? Infinity;
   }
@@ -598,23 +614,30 @@
     return navigation(world).routes[species===true?"stego":species===false?"tric":species] ?? [];
   }
   function roadPrice(world,a,b) { return world.admittedVisitors ? Math.ceil(between(a,b)) : 0; }
-  function roadError(world,a,b) {
-    if(!a||!b)return "Wähle Start und Ende auf dem Parkplan.";
-    if(![a.x,a.z,b.x,b.z].every(Number.isFinite)||between(a,b)<1)return "Der Weg muss mindestens einen Meter lang sein.";
+  function roadProblem(world,a,b) {
+    if(!a||!b)return {message:"Wähle Start und Ziel auf dem Parkplan."};
+    if(![a.x,a.z,b.x,b.z].every(Number.isFinite)||between(a,b)<1)return {message:"Der Weg muss mindestens einen Meter lang sein."};
     if([a,b].some(p=>p.x<planBounds.left+1||p.x>planBounds.right-1||p.z<planBounds.top+1||p.z>planBounds.bottom-1))
-      return "Der Weg muss auf der Parkfläche bleiben.";
-    const blocked=[{...caveEntrance,width:5.2,depth:5.2},
-      ...Object.keys(fixedSites).filter(key=>key!=="gate").map(key=>placement(world,key)).filter(Boolean),...world.decorations];
-    const length=between(a,b), steps=Math.ceil(length/.4);
+      return {message:"Der Weg muss auf der Parkfläche bleiben."};
+    const blocked=[{...caveEntrance,width:5.2,depth:5.2,name:"Höhle"},
+      ...Object.keys(fixedSites).filter(key=>key!=="gate").map(key=>{
+        const site=placement(world,key);
+        const animal=Object.values(speciesInfo).find(rule=>rule.pen===key);
+        return site&&{...site,name:animal?animal.name+"-Gehege":buildings[key].title.replace(/ bauen$/,"")};
+      }).filter(Boolean),...world.decorations.map(site=>({...site,name:site.kind==="tree"?"Baum":"Bank"}))];
+    const length=between(a,b),steps=Math.ceil(length/.4);
     for(let i=0;i<=steps;i++){
       const x=a.x+(b.x-a.x)*i/steps,z=a.z+(b.z-a.z)*i/steps;
-      if(blocked.some(p=>Math.abs(p.x-x)<(p.width??2.3)/2+.82&&Math.abs(p.z-z)<(p.depth??1.6)/2+.82))
-        return "Der Weg muss an Gehegen, Gebäuden und der Höhle vorbeiführen.";
+      const obstacle=blocked.find(p=>Math.abs(p.x-x)<(p.width??2.3)/2+.82&&Math.abs(p.z-z)<(p.depth??1.6)/2+.82);
+      if(obstacle)return {message:"Der Weg muss an Gehegen, Gebäuden und der Höhle vorbeiführen.",obstacle};
     }
     const close=(p,q)=>Math.hypot(p[0]-q.x,p[1]-q.z)<.01;
-    if(parkRoads(world).some(([p,q])=>(close(p,a)&&close(q,b))||(close(q,a)&&close(p,b))))return "Diesen Weg gibt es bereits.";
-    if(world.cash<roadPrice(world,a,b))return "Dafür fehlt Geld.";
-    return "";
+    if(parkRoads(world).some(([p,q])=>(close(p,a)&&close(q,b))||(close(q,a)&&close(p,b))))return {message:"Diesen Weg gibt es bereits."};
+    if(world.cash<roadPrice(world,a,b))return {message:"Dafür fehlt Geld."};
+    return null;
+  }
+  function roadError(world,a,b) {
+    return roadProblem(world,a,b)?.message??"";
   }
   function buildRoad(world,a,b) {
     if(world.area!=="park"||world.notes!==observations.length||roadError(world,a,b))return false;
@@ -1121,7 +1144,7 @@
     }
     return [...new Set(events)];
   }
-  const api = { sites, deepAreas, speciesInfo, animalArea, riverFord, canWalkRiver, tourDuration, tourRevenue, guidedDuration, guidedRoute, startGuided, toggleGuideStop, railFare, railTime, railRoute, railNear, boardTrain, routePosition, tourStatus, startTour, herd, keeperWage, keeperCapacity, upkeepPeriod, bulkSize, bulkPrice, stockLimit, growthTime, canBuyStock, buyStock, hireKeeper, releaseKeeper, keeperFor, assignKeeper, navigation, observations, stegoNotes, fernTrail, visitorRoute, guestRoute, visitorEntry, visitorPose, visitorWishes, rallySpot, stampDino, wildPhotoSpecies, savePhoto, galleryNear, shopItems, claimPhotoJob, photoPayment, rallyTarget, rallyPrize, entry, parkRoads, nearestRoad, roadDistance, roadPrice, roadError, buildRoad, removeRoad, shops, canWalkVisitor, guestShop, guestPurchase, buildings, essentials, stegoEssentials, planBounds, habitatKeys, fixedSites, decor, parkGoals, placement, positionInPen, fixtures, isPlaceable, mapFootprint, placementError, canBuild, claimGoal, exploring, expedition, countDinos, newWorld, load, save, removeWorld, objective,
+  const api = { sites, deepAreas, speciesInfo, animalArea, riverFord, canWalkRiver, tourDuration, tourRevenue, guidedDuration, guidedRoute, startGuided, toggleGuideStop, railFare, railTime, railRoute, railNear, boardTrain, routePosition, tourStatus, startTour, herd, keeperWage, keeperCapacity, upkeepPeriod, bulkSize, bulkPrice, stockLimit, growthTime, canBuyStock, buyStock, hireKeeper, releaseKeeper, keeperFor, assignKeeper, navigation, observations, stegoNotes, fernTrail, visitorRoute, guestRoute, visitorEntry, visitorPose, visitorWishes, rallySpot, stampDino, wildPhotoSpecies, savePhoto, galleryNear, shopItems, claimPhotoJob, photoPayment, rallyTarget, rallyPrize, entry, parkRoads, nearestRoad, roadDistance, roadPrice, roadError, roadProblem, snapRoadPoint, buildRoad, removeRoad, shops, canWalkVisitor, guestShop, guestPurchase, buildings, essentials, stegoEssentials, planBounds, habitatKeys, fixedSites, decor, parkGoals, placement, positionInPen, fixtures, isPlaceable, mapFootprint, placementError, canBuild, claimGoal, exploring, expedition, countDinos, newWorld, load, save, removeWorld, objective,
     interact, canInteract, between, unlocked, build, ready, admit, feed, advance };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.DinoWorld = api;
