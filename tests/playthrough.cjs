@@ -55,6 +55,15 @@ async function playthrough() {
     check(button&&!button.disabled, "Action unavailable: "+prefix);
     button.click();
   };
+  const tab = key => {
+    tap("park-tab-"+key);
+    check(id("park-tab-"+key).getAttribute("aria-selected")==="true","Missing selected park tab "+key);
+  };
+  const species = name => {
+    const button=[...document.querySelectorAll(".species-picker button")].find(node=>node.textContent.includes(name));
+    check(button,"Dinosaur group missing: "+name);
+    button.click();
+  };
   function tapPlan(point){
     const map=document.querySelector(".park-plan");
     check(map,"Park plan did not open");
@@ -91,6 +100,7 @@ async function playthrough() {
   await travelToObjective();
   check(world.area==="park","Could not leave cave");
   tap("build-open");
+  check(id("park-tab-animals").getAttribute("aria-selected")==="true","New parks should open at the first habitat");
   choose("Gehege abgrenzen");
   document.querySelector('[aria-label="Breite erhöhen"]').click();
   place("fence",{x:-11,z:-4});
@@ -127,6 +137,7 @@ async function playthrough() {
   const stored=World.load(saveStorage);
   check(stored.worlds.length===2&&stored.worlds.find(w=>w.id===originalId)?.young,"Worlds were not saved");
   tap("build-open");
+  tab("explore");
   choose("Zurück zur Triceratops-Höhle");
   check(world.area==="approach" && World.between(World.objective(world),World.sites[2])===0,
     "The second expedition must use the original entrance");
@@ -145,6 +156,8 @@ async function playthrough() {
   World.advance(world,150);
   gameTime=world.clock;
   tap("build-open");
+  tab("animals");
+  species("Stegosaurus");
   choose("Stegosaurus-Gehege bauen");
   place("stegoFence",{x:20,z:-9});
   choose("Stegosaurus-Tränke bauen");
@@ -153,7 +166,9 @@ async function playthrough() {
   place("stegoFood",{x:15,z:-6});
   choose("Schattenhain anlegen");
   place("stegoRefuge",{x:16,z:-12});
+  tab("build");
   road({x:20,z:8},{x:20,z:-1});
+  tab("animals");
   choose("Stegosaurus aufnehmen");
   await until(()=>!panel.open,"Second admission did not close the build menu");
   await until(()=>world.visitors.length>=11 && world.visitors.some(visitor=>visitor.stego),
@@ -164,10 +179,12 @@ async function playthrough() {
   World.advance(world,65);
   gameTime=world.clock;
   tap("build-open");
+  tab("visitors");
   choose("Imbiss bauen");
   place("snack",{x:-9,z:11});
   choose("Souvenirstand bauen");
   place("souvenir",{x:2,z:11});
+  tab("build");
   choose("Bank aufstellen");
   place("bench",{x:-4,z:10.5});
   tap("panel-close");
@@ -196,12 +213,32 @@ async function playthrough() {
   check(expanded?.young && expanded.stego.young,"Both families must be saved");
   [...document.querySelectorAll(".world-entry")].find(node=>node.textContent.includes("Farnwald")).click();
   tap("build-open");
-  choose("Tierpflege und Kasse");
-  choose("Pfleger für Triceratops einstellen");
-  const oldFoodSpend=world.expenses.food;
-  World.advance(world,World.upkeepPeriod);
+  tab("animals");
+  choose("Pfleger und Futterlager");
+  choose("Pfleger einstellen");
+  choose("Futterlager bauen");
+  place("feedStore",{x:-23,z:7});
+  check(id("panel-title").textContent==="Pfleger und Futterlager","Futterlager placement did not return to staffing");
+  choose("Futter auf Vorrat kaufen");
+  function assignFirst(){
+    const pick=document.querySelector(".keeper-assignment select");
+    check(pick,"Missing job assignment");
+    pick.value="1";
+    pick.dispatchEvent(new Event("change",{bubbles:true}));
+  }
+  tab("animals");
+  species("Triceratops");
+  assignFirst();
+  species("Stegosaurus");
+  assignFirst();
+  check(world.staff.length===1&&world.staff[0].pens.length===2,"Keeper did not get both assigned pens");
+  tap("panel-close");
+  World.advance(world,46);
   gameTime=world.clock;
-  check(world.keepers.tric&&world.expenses.food>oldFoodSpend,"Keeper did not buy food");
+  check(world.stock<World.bulkSize&&world.staff.length===1,"Keeper did not deliver stock");
+  tap("build-open");
+  tab("cash");
+  check(document.querySelector(".park-ledger").textContent.includes("Gehälter"),"Cash breakdown is not visible");
   tap("panel-close");
   // Reuse the known entrance and shortcuts in the test, then walk both new routes.
   function reachKnownPassage(){
@@ -212,6 +249,7 @@ async function playthrough() {
     World.advance(world,190);
     gameTime=world.clock;
     tap("build-open");
+    tab("explore");
     choose(kit);
     choose(title);
     for(let i=0;i<knownPassages;i++)reachKnownPassage();
@@ -226,7 +264,101 @@ async function playthrough() {
   await expedition("Erkundungsausrüstung kaufen","Expedition in die Nebelsenke",3,"mist",2,4);
   check(world.ankylo.notes===3&&world.para.notes===3,"Deep discoveries missing from the field book");
   check(renderer.gl.getError()===renderer.gl.NO_ERROR,"WebGL error on the new routes");
-  return { dinosaurs:World.countDinos(world), paidVisitors:world.admittedVisitors,
+  tap("build-open");
+  tab("explore");
+  choose("Spuren am Fluss suchen");
+  reachKnownPassage(); reachKnownPassage();
+  check(world.area==="grove","The river expedition skipped the shared entrance");
+  tap("show-hint");
+  await until(()=>id("distance").textContent.includes("hellen Steinen"),"Picture clue did not open");
+  await travelToObjective();
+  await travelToObjective();
+  check(world.area==="river","The ranger did not find the river passage");
+  await until(()=>sceneKey==="river","River did not render");
+  await travelToObjective(); // Read the prints on the near bank.
+  await walkTo({x:World.riverFord.x,z:6},.35);
+  await walkTo(World.objective(world),.3);
+  check(position().z<World.riverFord.far,"The ranger could not cross through the ford");
+  for(let i=0;i<3;i++)await travelToObjective();
+  check(world.iguano.notes===3,"The Iguanodon observations were not retained");
+  await walkTo({x:World.riverFord.x,z:.7},.35);
+  await walkTo(World.objective(world),.3);
+  for(let i=0;i<3;i++)await travelToObjective();
+  check(world.area==="park","Could not return from the river");
+  tap("build-open");
+  tab("animals");
+  species("Iguanodon");
+  choose("Iguanodon-Gehege bauen");
+  document.querySelector('[aria-label="Tiefe verringern"]').click();
+  document.querySelector('[aria-label="Tiefe verringern"]').click();
+  place("iguanoFence",{x:0,z:-16.5});
+  choose("Flaches Uferbecken bauen");
+  place("iguanoWater",{x:4,z:-17.5});
+  choose("Blätterbeet anlegen");
+  place("iguanoFood",{x:-4.5,z:-14});
+  choose("Schattigen Uferhain pflanzen");
+  place("iguanoRefuge",{x:-4.5,z:-18.5});
+  choose("Iguanodon aufnehmen");
+  await until(()=>!panel.open,"Iguanodon admission did not close the build menu");
+  tap("build-open");
+  tab("visitors");
+  const unavailable=[...document.querySelectorAll(".panel-item")].find(node=>node.textContent.includes("Iguanodon-Führung starten"));
+  check(unavailable?.disabled,"A tour could start without a viewing deck");
+  choose("Ufer-Aussichtssteg bauen");
+  place("riverView",{x:3,z:-8.5});
+  tab("build");
+  road({x:6,z:8},{x:6,z:-8.5});
+  tab("visitors");
+  choose("Iguanodon-Führung starten");
+  check(world.tours.started!==null,"The tour did not start");
+  await until(()=>!id("tour-progress").hidden,"Tour progress missing");
+  await until(()=>world.tours.completed===1,"Tour did not complete",39000);
+  check(world.tours.income===World.tourRevenue,"Tour income not recorded");
+  check(renderer.gl.getError()===renderer.gl.NO_ERROR,"WebGL error during Iguanodon tour");
+  tap("build-open");
+  tab("visitors");
+  check(id("panel-content").textContent.includes("Das sagen die letzten Besucher"),"No visitor feedback in management");
+  tap("panel-close");
+  tap("menu-open");
+  [...document.querySelectorAll(".world-row button")].find(node=>node.getAttribute("aria-label")==="Farnwald besuchen").click();
+  async function stampAlongRoute(speciesName,returnToGate) {
+    const route=World.guestRoute(world,speciesName);
+    const stop=(route.length-1)/2;
+    check(stop>0,"Missing rally route to "+speciesName);
+    const limit=returnToGate?route.length:stop+1;
+    for(let i=1;i<limit;i++){
+      const [x,z]=route[i];
+      await walkTo({x,z},.63);
+      if(i===stop){
+        await until(()=>!id("rally-stamp").hidden,"No stamp control at "+speciesName);
+        tap("rally-stamp");
+        check(world.stamps.includes(speciesName),"Missing stamp for "+speciesName);
+      }
+    }
+  }
+  await stampAlongRoute("tric",true);
+  await stampAlongRoute("stego",true);
+  await stampAlongRoute("iguano",false);
+  tap("guest-bag");
+  check(id("panel-content").textContent.includes(World.rallyPrize),"Rally badge missing from pass");
+  tap("panel-close");
+  tap("menu-open");
+  create("Löschprobe");
+  const temporary=world.id;
+  tap("menu-open");
+  const remove=[...document.querySelectorAll(".world-remove")].find(node=>node.getAttribute("aria-label")==="Löschprobe löschen");
+  check(remove,"World delete action missing");
+  remove.click();
+  check(id("delete-world").open&&id("delete-question").textContent.includes("Löschprobe"),"Delete confirmation is not specific");
+  tap("delete-cancel");
+  check(World.load(saveStorage).worlds.some(slot=>slot.id===temporary),"Cancel deleted a world");
+  remove.click();
+  tap("delete-confirm");
+  const saves=World.load(saveStorage).worlds;
+  check(saves.length===2&&!saves.some(slot=>slot.id===temporary)&&saves.some(slot=>slot.id===originalId),
+    "World deletion removed the wrong save or did not persist");
+  [...document.querySelectorAll(".world-entry")].find(node=>node.textContent.includes("Farnwald")).click();
+  return { tourIncome:world.tours.income,dinosaurs:World.countDinos(world), paidVisitors:world.admittedVisitors,
     visitorsInPark:world.visitors.length, income:world.income, savedWorlds:2 };
 }
 

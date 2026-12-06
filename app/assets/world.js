@@ -22,7 +22,7 @@
     { x: -7.7, z: -.45, label: "Durchgang erkunden", description: "Finde den Felsdurchgang ins Stegosaurus-Tal" }
   ];
   const deepAreas = [
-    {area:"basalt", name:"Basaltkammer", species:"ankylo", from:"grove", kit:"lamp",
+    {depth:2, area:"basalt", name:"Basaltkammer", species:"ankylo", from:"grove", kit:"lamp",
       trail:[
         {x:4,z:6.7,label:"Scharrspur untersuchen",description:"Suche am Rand des Farnwalds nach Scharrspuren"},
         {x:-6,z:2.5,label:"Basaltgang betreten",description:"Suche hinter den dunklen Steinen nach dem Gang"}
@@ -32,7 +32,7 @@
         {x:-.4,z:1.9,title:"Futter",note:"Die Ankylosaurier suchen niedrige Blätter zwischen den Steinen."},
         {x:-4.7,z:.4,title:"Unterschlupf",note:"Unter einer Felsnische ruht ein Jungtier."}
       ]},
-    {area:"mist",name:"Nebelsenke",species:"para",from:"basalt",kit:"survey",
+    {depth:3,area:"mist",name:"Nebelsenke",species:"para",from:"basalt",kit:"survey",
       trail:[
         {x:-2.1,z:4.7,label:"Spur am Wasser prüfen",description:"Suche nach breiten Spuren am feuchten Boden"},
         {x:6.5,z:1.5,label:"Nebelsenke betreten",description:"Folge dem Luftzug zum hellen Felsdurchlass"}
@@ -41,8 +41,21 @@
         {x:3,z:3,title:"Ruf",note:"Der Kamm des Parasaurolophus ist schon im Nebel zu erkennen."},
         {x:.15,z:1.45,title:"Ufer",note:"Die Tiere suchen am feuchten Ufer nach Pflanzen."},
         {x:-4.8,z:.2,title:"Familie",note:"Das Jungtier bleibt dicht bei den ausgewachsenen Tieren."}
+      ]},
+    {depth:4, area:"river", name:"Flusstal", species:"iguano", from:"grove",
+      trail:[
+        {x:-4.8,z:6.4,label:"Fußspuren prüfen",description:"Suche nach drei Zehenabdrücken am Boden",icon:"👣",hint:"Links vom Eingang, bei den hellen Steinen."},
+        {x:-6.6,z:0.6,label:"Flussgang erkunden",description:"Folge den Spuren zum Flussgeräusch",icon:"💧",hint:"Geh am linken Rand des Farnwalds weiter nach hinten."}
+      ],
+      notes:[
+        {x:3.0,z:0,title:"Trinken",icon:"💧",note:"Ein Iguanodon! Es senkt am flachen Ufer den Kopf zum Trinken."},
+        {x:-.7,z:.05,title:"Futter",icon:"🌿",note:"Zwischen den Uferpflanzen suchen sie nach frischen Blättern."},
+        {x:-5.5,z:-.05,title:"Ruhe",icon:"🌳",note:"Nach dem Fressen ruht die Familie im Schatten der Bäume."}
       ]}
   ];
+  const riverFord={x:5.1,halfWidth:1.65,far:1.5,near:4.7};
+  const riverBankClue={x:-3.3,z:6.7,icon:"👣",label:"Spuren im Ufersand prüfen",
+    description:"Finde die Abdrücke auf eurer Flussseite",hint:"Suche links im hellen Sand auf dieser Seite."};
   const caveEntrance = sites[2];
   const grovePassage = fernTrail[fernTrail.length-1];
   const visitorRoute = [[-20,11.2],[-12,8],[-6,7.3],[2,7.55],[8.5,7.75],[15,10],[23,12.5]];
@@ -60,6 +73,7 @@
     water: { title: "Wasserstelle anlegen", cost: 65, icon: "◆", text: "Ein flaches Becken zum Trinken" },
     food: { title: "Futterplätze bauen", cost: 50, icon: "✿", text: "Blätter an zwei getrennten Plätzen" },
     refuge: { title: "Rückzugsort einrichten", cost: 70, icon: "▲", text: "Gehölz und ein geschützter Nestplatz" },
+    feedStore:{title:"Futterlager bauen",cost:85,icon:"▣",text:"Futter im Vorrat kaufen und Pflegerwege verkürzen"},
     gate: { title: "Parkeingang bauen", cost: 65, icon: "⌂", text: "Wähle, wo die Besucher ankommen" },
     stegoFence: { title: "Stegosaurus-Gehege bauen", cost: 100, icon: "▥", text: "Eigenes Gehege für die Stegosaurus-Familie" },
     stegoWater: { title: "Stegosaurus-Tränke bauen", cost: 55, icon: "◆", text: "Flache Tränke neben den Felsen" },
@@ -75,18 +89,26 @@
     paraWater:{title:"Parasaurolophus-Tränke bauen",cost:85,icon:"◆",text:"Wasserstelle für das Ufergehege"},
     paraFood:{title:"Uferpflanzen anbauen",cost:100,icon:"✿",text:"Futter für Parasaurolophus"},
     paraRefuge:{title:"Uferhain anlegen",cost:105,icon:"▲",text:"Geschützter Platz für Jungtiere"},
+    iguanoFence:{title:"Iguanodon-Gehege bauen",cost:115,icon:"▥",text:"Ein eigener Lebensraum für die Iguanodon-Familie"},
+    iguanoWater:{title:"Flaches Uferbecken bauen",cost:55,icon:"💧",text:"Breites Becken mit flachem Ufer zum Trinken"},
+    iguanoFood:{title:"Blätterbeet anlegen",cost:40,icon:"🌿",text:"Frische Blätter zum Fressen"},
+    iguanoRefuge:{title:"Schattigen Uferhain pflanzen",cost:50,icon:"🌳",text:"Ruhiger Platz zum Ausruhen"},
+    riverView:{title:"Ufer-Aussichtssteg bauen",cost:85,icon:"▤",text:"Treffpunkt für Führungen am Iguanodon-Gehege"},
     snack: { title: "Imbiss bauen", cost: 65, icon: "⌂", text: "Apfelsaft und Farnwaffeln am Eingang" },
     souvenir: { title: "Souvenirstand bauen", cost: 85, icon: "⌂", text: "Postkarten und Mini-Dinos am Besuchersteg" },
     deck: { title: "Zweiten Aussichtspunkt bauen", cost: 115, icon: "▤", text: "Platz für mehr Besucher" }
   };
   const planBounds = { left:-30, right:30, top:-22, bottom:18 };
-  const habitatKeys = ["fence", "stegoFence","ankyloFence","paraFence"];
+  const habitatKeys = ["fence", "stegoFence","ankyloFence","paraFence","iguanoFence"];
   const fixedSites = {
     gate:{...visitorEntry},
+    feedStore:{x:-25,z:15},
     fence:{x:0,z:-2.25,width:24,depth:15.5},
     stegoFence:{x:20.5,z:-1.25,width:13,depth:13.5},
     ankyloFence:{x:-18,z:-12,width:16,depth:12},
     paraFence:{x:18,z:-12,width:16,depth:12},
+    iguanoFence:{x:0,z:10,width:16,depth:12},
+    riverView:{x:6,z:17},
     snack:{x:-12,z:6.45},
     souvenir:{x:2,z:9.12},
     deck:{x:6.9,z:7.63}
@@ -103,7 +125,10 @@
     ankyloRefuge:{pen:"ankyloFence",x:-21,z:-14,width:4,depth:3},
     paraWater:{pen:"paraFence",x:21,z:-14,width:3.3,depth:1.9},
     paraFood:{pen:"paraFence",x:15,z:-9,width:2.9,depth:1.9},
-    paraRefuge:{pen:"paraFence",x:15,z:-14,width:4,depth:3}
+    paraRefuge:{pen:"paraFence",x:15,z:-14,width:4,depth:3},
+    iguanoWater:{pen:"iguanoFence",width:5.1,depth:3.1},
+    iguanoFood:{pen:"iguanoFence",width:2.9,depth:1.9},
+    iguanoRefuge:{pen:"iguanoFence",width:4,depth:3}
   };
   const decor = {
     bench:{title:"Bank aufstellen",cost:18,icon:"▰",text:"Ein Sitzplatz am Besucherweg"},
@@ -126,9 +151,10 @@
     { id:"garden", text:"Drei Bäume und drei Bänke im Park platzieren", reward:160,
       done:w=>Object.keys(decor).every(kind=>w.decorations.filter(item=>item.kind===kind).length>=3) },
     { id:"expeditions", text:"Alle vier Dinoarten im Park aufnehmen", reward:300,
-      done:w=>Object.keys(speciesInfo).every(id=>herd(w,id).admitted) },
-    { id:"keepers", text:"Drei Pfleger für die Dino-Familien einstellen", reward:180,
-      done:w=>Object.values(w.keepers).filter(Boolean).length>=3 },
+      done:w=>["tric","stego","ankylo","para"].every(id=>herd(w,id).admitted) },
+    { id:"river-tour", text:"Drei Führungen am Iguanodon-Gehege abschließen", reward:90, done:w=>w.tours.completed>=3 },
+    { id:"keepers", text:"Drei Gehege von Pflegern versorgen lassen", reward:180,
+      done:w=>w.staff.reduce((count,worker)=>count+worker.pens.length,0)>=3 },
     { id:"big-park", text:"250 Gäste im Park begrüßen", reward:250, done:w=>w.admittedVisitors>=250 }
   ];
   const essentials = ["fence", "water", "food", "refuge"];
@@ -137,10 +163,23 @@
     tric:{name:"Triceratops",pen:"fence",needs:essentials,notes:observations,feed:22,care:16},
     stego:{name:"Stegosaurus",pen:"stegoFence",needs:stegoEssentials,notes:stegoNotes,feed:28,care:20},
     ankylo:{name:"Ankylosaurus",pen:"ankyloFence",needs:["ankyloFence","ankyloWater","ankyloFood","ankyloRefuge"],notes:deepAreas[0].notes,feed:36,care:42},
-    para:{name:"Parasaurolophus",pen:"paraFence",needs:["paraFence","paraWater","paraFood","paraRefuge"],notes:deepAreas[1].notes,feed:42,care:56}
+    para:{name:"Parasaurolophus",pen:"paraFence",needs:["paraFence","paraWater","paraFood","paraRefuge"],notes:deepAreas[1].notes,feed:42,care:56},
+    iguano:{name:"Iguanodon",pen:"iguanoFence",needs:["iguanoFence","iguanoWater","iguanoFood","iguanoRefuge"],notes:deepAreas[2].notes,feed:31,care:44}
   };
   const keeperWage=30;
+  const keeperCapacity=2;
+  const bulkSize=3;
+  const bulkPrice=54;
+  const stockLimit=9;
   const baseTicketPrice=8;
+  const tourDuration=22;
+  const tourRevenue=24;
+  const rallyTarget=3;
+  const rallyPrize="Dino-Rallye-Abzeichen";
+  const visitorWishes={
+    bench:{icon:"🪑",label:"Sitzplatz"},
+    snack:{icon:"🥤",label:"Getränk"}
+  };
   const upkeepPeriod=30;
   const speciesId=id=>id===true?"stego":id===false?"tric":id;
   const herd=(world,id)=>id==="tric"?world:world[id];
@@ -150,16 +189,20 @@
   const caveStart = () => ({ x: 5.1, z: 10.05 });
   const denExit = { x: 6.0, z: 12.3 };
   const between = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-  const canInteract = (position, target) => between(position, target) <= 1.95;
+  const canInteract = (position, target) => between(position, target) <= (target.reach??1.95);
+  const animalArea = area => area==="cave"||area==="grove"||Boolean(region(area));
+  const canWalkRiver = point => point.z<=riverFord.far||point.z>=riverFord.near||
+    Math.abs(point.x-riverFord.x)<=riverFord.halfWidth;
 
   function newStego() {
     return { trail: 0, searching: false, notes: 0, admitted: false, young: false, feed: 0, care: 0 };
   }
+  const newTours = () => ({ started:null, completed:0, income:0 });
   function newWorld(id, name) {
     return {
       id, name, discovered: 0, notes: 0, area: "park", ranger: start(), caveRanger: caveStart(),
-      stego: newStego(), ankylo:newStego(),para:newStego(),explorationTarget:1,keepers:{},expenses:{food:0,wages:0,park:0}, cash: 410, buildings: {}, layout: {}, roads: [], decorations: [], rewards: {}, admitted: false, young: false, feed: 0, care: 0,
-      visitors: [], admittedVisitors: 0, income: 0, shopIncome: 0, souvenirs: {}, clock: 0, nextVisit: 1
+      stego: newStego(), ankylo:newStego(),para:newStego(),iguano:newStego(),tours:newTours(),explorationTarget:1,staff:[],stock:0,expenses:{food:0,wages:0,park:0}, cash: 410, buildings: {}, layout: {}, roads: [], decorations: [], rewards: {}, admitted: false, young: false, feed: 0, care: 0,
+      visitors: [], admittedVisitors: 0, income: 0, shopIncome: 0, visitorTips:0, feedback:[], stamps:[], souvenirs: {}, clock: 0, nextVisit: 1
     };
   }
   function load(storage) {
@@ -180,14 +223,22 @@
         world.stego.trail = 0;
       }
       world.shopIncome ??= 0;
+      world.visitorTips ??= 0;
+      world.feedback ??= [];
+      world.stamps ??= [];
       world.souvenirs ??= {};
       world.layout ??= {};
       world.decorations ??= [];
       world.rewards ??= {};
       world.ankylo ??= newStego();
       world.para ??= newStego();
+      world.iguano ??= newStego();
+      world.tours ??= newTours();
       world.explorationTarget ??= 1;
-      world.keepers ??= {};
+      world.staff ??= Object.keys(speciesInfo).filter(id=>world.keepers?.[id]&&herd(world,id).admitted)
+        .map((id,index)=>({id:index+1,pens:[id],nextPay:world.clock+upkeepPeriod,trip:null}));
+      delete world.keepers;
+      world.stock ??= 0;
       world.expenses ??= {food:0,wages:0,park:0};
       if (!Array.isArray(world.roads)) {
         const roads=world.buildings.gate ? segments(visitorRoute) : [];
@@ -202,6 +253,11 @@
     }
     return game;
   }
+  function removeWorld(slots,id) {
+    const worlds=slots.worlds.filter(world=>world.id!==id);
+    if(worlds.length===slots.worlds.length)return null;
+    return {worlds,last:slots.last===id?worlds.at(-1)?.id??null:slots.last};
+  }
   function save(storage, slot) {
     storage.setItem(storageKey, JSON.stringify(slot));
   }
@@ -210,7 +266,10 @@
   }
   function expedition(world,depth=1) {
     if (world.area !== "park" || world.notes !== observations.length) return false;
-    if(!Number.isInteger(depth)||depth<1||depth>3||(depth>=2&&!world.buildings.lamp)||(depth===3&&!world.buildings.survey))return false;
+    const destination=deepAreas.find(item=>item.depth===depth);
+    if(depth!==1&&!destination)return false;
+    if((depth===3&&!world.buildings.lamp)||(destination?.kit&&!world.buildings[destination.kit]))return false;
+    if(depth===4&&world.stego.notes!==stegoNotes.length)return false;
     world.explorationTarget=depth;
     world.ranger = start();
     world.area = "approach";
@@ -227,11 +286,21 @@
     const notes=current?current.notes:stegoNotes;
     const animals=current?herd(world,current.species):world.stego;
     const note=notes[animals.notes];
+    if(world.area==="river"){
+      if(!animals.bankClue) return {...riverBankClue,step:"bankClue",search:true};
+      if(note&&world.caveRanger.z>=riverFord.far)
+        return {x:riverFord.x,z:riverFord.far-.35,reach:.7,label:"Über die Furt",description:"Geh bei den flachen Steinen ans andere Ufer",
+          icon:"🪨",hint:"Die hellen Steine rechts führen durchs flache Wasser.",step:"cross"};
+      if(!note&&world.caveRanger.z<riverFord.near)
+        return {x:riverFord.x,z:riverFord.near+.4,reach:.7,label:"Zurück über die Furt",description:"Geh über die hellen Steine zurück",
+          icon:"🪨",hint:"Der Rückweg führt rechts über die hellen Steine.",step:"cross"};
+    }
     if(note)return {...note,label:"Beobachten",description:note.title+" beobachten",step:"observe"};
-    const next=deepAreas.findIndex(item=>item.from===world.area);
-    const definition=deepAreas[next];
-    const other=definition?herd(world,definition.species):null;
-    if(definition&&world.explorationTarget>=next+2&&world.buildings[definition.kit]){
+    const requested=world.explorationTarget;
+    const definition=deepAreas.find(item=>item.from===world.area&&
+      (item.depth===requested||(requested===3&&item.depth===2)));
+    if(definition&&(!definition.kit||world.buildings[definition.kit])){
+      const other=herd(world,definition.species);
       return {...definition.trail[Math.min(other.trail,definition.trail.length-1)],search:other.trail<definition.trail.length,
         step:"trail",next:definition};
     }
@@ -262,7 +331,7 @@
   function interact(world) {
     const target = objective(world);
     const ranger = world.area === "park" || world.area === "approach" ? world.ranger : world.caveRanger;
-    if (!target || !canInteract(ranger, target)) return "";
+    if (!target || target.step==="cross" || !canInteract(ranger, target)) return "";
     if (world.area === "approach") {
       world.area = "cave";
       world.caveRanger = caveStart();
@@ -274,6 +343,10 @@
     if (world.area === "grove" || region(world.area)) {
       const current=region(world.area);
       const animals=current?herd(world,current.species):world.stego;
+      if(target.step==="bankClue"){
+        animals.bankClue=true;
+        return "Die Spur endet am Wasser. Rechts liegen flache Steine. Dort kommst du hinüber.";
+      }
       if(target.step==="observe"){
         animals.notes++;
         return target.note;
@@ -284,7 +357,7 @@
         if(other.trail===definition.trail.length){
           world.area=definition.area;
           world.caveRanger=caveStart();
-          return "Der Gang führt in die "+definition.name+".";
+          return "Du hast den Weg gefunden. Willkommen im Gebiet "+definition.name+".";
         }
         return "Du hast den ersten Hinweis. Suche den nächsten Durchgang.";
       }
@@ -324,11 +397,12 @@
     if (stegoEssentials.includes(key)) return world.stego.notes === stegoNotes.length;
     if(key==="lamp")return world.stego.notes===stegoNotes.length;
     if(key==="survey")return world.ankylo.notes===speciesInfo.ankylo.notes.length;
-    for(const id of ["ankylo","para"]){
+    if(key==="riverView")return world.iguano.admitted&&Boolean(world.buildings.gate);
+    for(const id of ["ankylo","para","iguano"]){
       if(speciesInfo[id].needs.includes(key))return herd(world,id).notes===speciesInfo[id].notes.length;
     }
     if (key === "gate") return world.admitted;
-    return (key === "deck" || Object.hasOwn(shops, key)) && Boolean(world.buildings.gate);
+    return (key === "deck" || key==="feedStore" || Object.hasOwn(shops, key)) && Boolean(world.buildings.gate);
   }
   function placement(world, key) {
     if(!world?.buildings?.[key])return undefined;
@@ -444,20 +518,28 @@
       if(!parents.has(target)){parents.set(target,queue[i]);queue.push(target);}
     }
     const active=roads.filter((_,i)=>roadNodes[i].some(n=>parents.has(n)));
-    const routes={};
-    for(const [species,definition] of Object.entries(speciesInfo)){
-      const hit=arcToSite(active,placement(world,definition.pen));
-      if(!hit||hit.distance>3.1)continue;
+    function roundTrip(hit,lastStop) {
       const road=active[hit.index],index=roads.indexOf(road);
       const n=roadNodes[index].reduce((a,b)=>Math.hypot(b.point[0]-hit.x,b.point[1]-hit.z)<Math.hypot(a.point[0]-hit.x,a.point[1]-hit.z)?b:a);
       const outbound=[[hit.x,hit.z]];
+      if(lastStop)outbound.push([lastStop.x,lastStop.z]);
       for(let p=n;p;p=parents.get(p))outbound.unshift(p.point);
       const e=entry(world);
       outbound.unshift([e.x,e.z]);
       const unique=outbound.filter((p,i)=>!i||Math.hypot(p[0]-outbound[i-1][0],p[1]-outbound[i-1][1])>.001);
-      if(unique.length>=2)routes[species]=[...unique,...unique.slice(0,-1).reverse()];
+      return unique.length>=2?[...unique,...unique.slice(0,-1).reverse()]:[];
     }
-    const value={roads,layout:world.layout,active,routes,gate};
+    const routes={};
+    for(const [species,definition] of Object.entries(speciesInfo)){
+      const hit=arcToSite(active,placement(world,definition.pen));
+      if(!hit||hit.distance>3.1)continue;
+      const route=roundTrip(hit);
+      if(route.length)routes[species]=route;
+    }
+    const platform=placement(world,"riverView");
+    const platformRoad=platform&&nearestRoad(platform,active);
+    const tour=platformRoad?.distance<=3.35?roundTrip(platformRoad,platform):[];
+    const value={roads,layout:world.layout,active,routes,gate,tour};
     routeCache.set(world,value);
     return value;
   }
@@ -493,6 +575,10 @@
     if(world.area!=="park"||!Number.isInteger(index)||!parkRoads(world)[index])return false;
     world.roads=parkRoads(world).filter((_,i)=>i!==index);
     return true;
+  }
+  function boxDistance(point,box){
+    if(!box)return Infinity;
+    return Math.hypot(Math.max(0,Math.abs(point.x-box.x)-box.width/2),Math.max(0,Math.abs(point.z-box.z)-box.depth/2));
   }
   function placementError(world,key,site) {
     if (!site || !Number.isFinite(site.x) || !Number.isFinite(site.z)) return "Wähle zuerst einen Platz auf dem Parkplan.";
@@ -535,6 +621,8 @@
           return "Beim Verkleinern muss Platz für die Ausstattung im Gehege bleiben.";
       }
     }
+    if(key==="riverView"&&boxDistance(site,placement(world,"iguanoFence"))>4.5)
+      return "Setze den Aussichtssteg dicht ans Iguanodon-Gehege.";
     if(key!=="gate"){
       for(const [a,b] of parkRoads(world)){
         const n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])*2));
@@ -603,22 +691,95 @@
   }
   function feed(world, id = "tric", automatic=false) {
     id=speciesId(id);
-    const animals=herd(world,id),cost=speciesInfo[id].feed;
-    if((!automatic&&world.area!=="park")||!animals.admitted||animals.feed>=90||world.cash<cost)return false;
-    world.cash-=cost;
-    world.expenses.food+=cost;
+    const animals=herd(world,id);
+    if((!automatic&&world.area!=="park")||!animals?.admitted||animals.feed>=90)return false;
+    if(world.stock>0)world.stock--;
+    else {
+      const cost=speciesInfo[id].feed;
+      if(world.cash<cost)return false;
+      world.cash-=cost;
+      world.expenses.food+=cost;
+    }
     animals.feed=100;
     return true;
   }
-  function setKeeper(world,id,on) {
-    if(world.area!=="park"||!speciesInfo[id]||!herd(world,id).admitted||Boolean(world.keepers[id])===on)return false;
-    if(on){
-      if(world.cash<keeperWage)return false;
+  function canBuyStock(world) {
+    return world.area==="park"&&world.buildings.feedStore&&world.cash>=bulkPrice&&world.stock+bulkSize<=stockLimit;
+  }
+  function buyStock(world) {
+    if(!canBuyStock(world))return false;
+    world.cash-=bulkPrice;
+    world.expenses.food+=bulkPrice;
+    world.stock+=bulkSize;
+    return true;
+  }
+  function hireKeeper(world) {
+    if(world.area!=="park"||world.cash<keeperWage||world.staff.length>=Object.keys(speciesInfo).length)return false;
+    const id=Math.max(0,...world.staff.map(worker=>worker.id))+1;
+    world.cash-=keeperWage;
+    world.expenses.wages+=keeperWage;
+    world.staff.push({id,pens:[],nextPay:world.clock+upkeepPeriod,trip:null});
+    return true;
+  }
+  function releaseKeeper(world, id) {
+    const index=world.staff.findIndex(worker=>worker.id===id);
+    if(world.area!=="park"||index<0)return false;
+    world.staff.splice(index,1);
+    return true;
+  }
+  function keeperFor(world,species) {
+    return world.staff.find(worker=>worker.pens.includes(species));
+  }
+  function assignKeeper(world,species,id) {
+    if(world.area!=="park"||!Object.hasOwn(speciesInfo,species)||!herd(world,species).admitted)return false;
+    const old=keeperFor(world,species);
+    const next=world.staff.find(worker=>worker.id===id);
+    if(id!==null&&(!next||next===old||next.pens.length>=keeperCapacity))return false;
+    if(old){
+      old.pens=old.pens.filter(pen=>pen!==species);
+      if(old.trip?.species===species&&!old.trip.delivered)old.trip=null;
+    }
+    if(next)next.pens.push(species);
+    return Boolean(old||next);
+  }
+  function keeperTrip(world,worker,species) {
+    const from=placement(world,"feedStore")??entry(world);
+    const rule=speciesInfo[species];
+    const to=placement(world,rule.needs[2])??placement(world,rule.pen);
+    if(!to)return null;
+    const origin={x:from.x+(worker.id%3-1)*.52,z:from.z+1.35};
+    return {species,start:world.clock,seconds:Math.max(3,Math.ceil(between(origin,to)/3)),
+      from:origin,to:{x:to.x,z:to.z},delivered:false};
+  }
+  function advanceStaff(world,events) {
+    world.staff=world.staff.filter(worker=>{
+      if(world.clock<worker.nextPay)return true;
+      if(world.cash<keeperWage){
+        events.push("Pfleger "+worker.id+" hat aufgehört. Sein Gehalt fehlt.");
+        return false;
+      }
       world.cash-=keeperWage;
       world.expenses.wages+=keeperWage;
+      worker.nextPay=world.clock+upkeepPeriod;
+      return true;
+    });
+    for(const worker of world.staff){
+      const trip=worker.trip;
+      if(trip){
+        const age=world.clock-trip.start;
+        if(!trip.delivered&&age>=trip.seconds){
+          trip.delivered=true;
+          if(worker.pens.includes(trip.species)&&herd(world,trip.species).feed<90&&!feed(world,trip.species,true))
+            events.push("Pfleger "+worker.id+" braucht Geld für neues Futter.");
+        }
+        if(age>=2*trip.seconds)worker.trip=null;
+        else continue;
+      }
+      const available=worker.pens.filter(id=>herd(world,id).feed<=65&&
+        (world.stock>0||world.cash>=speciesInfo[id].feed));
+      available.sort((a,b)=>herd(world,a).feed-herd(world,b).feed);
+      if(available.length)worker.trip=keeperTrip(world,worker,available[0]);
     }
-    world.keepers[id]=on;
-    return true;
   }
   function payCosts(world,events) {
     const maintenance=world.admittedVisitors&&world.buildings.gate?6+Math.floor(world.roads.length/4)+
@@ -627,23 +788,41 @@
     world.cash-=paid;
     world.expenses.park+=paid;
     if(paid<maintenance)events.push("Die Parkkasse reicht gerade nicht für den Unterhalt.");
-    for(const id of Object.keys(speciesInfo)){
-      if(!world.keepers[id])continue;
-      if(world.cash<keeperWage){
-        world.keepers[id]=false;
-        events.push("Der Pfleger für "+speciesInfo[id].name+" hat aufgehört. Sein Gehalt fehlt.");
-        continue;
-      }
-      world.cash-=keeperWage;
-      world.expenses.wages+=keeperWage;
-      if(herd(world,id).feed<=65&&!feed(world,id,true))events.push("Der Pfleger braucht Geld für neues Futter.");
-    }
   }
   function canWalkVisitor(world, point) {
     const e=entry(world),net=navigation(world);
     if (between(e,point)<=1.58) return true;
     if(net.gate?.distance<=2.25 && project(point,[[e.x,e.z],[net.gate.x,net.gate.z]]).distance<=1.05)return true;
     return (nearestRoad(point,net.active)?.distance ?? Infinity)<=1.52;
+  }
+  function rallySpot(world,point,range=1.95){
+    if(!world.buildings.gate)return null;
+    let closest=null;
+    for(const [species,route] of Object.entries(navigation(world).routes)){
+      if(world.stamps.includes(species)||!herd(world,species).admitted)continue;
+      const [x,z]=route[(route.length-1)/2];
+      const distance=between(point,{x,z});
+      if(distance<=range&&(!closest||distance<closest.distance))closest={species,x,z,distance};
+    }
+    return closest;
+  }
+  function stampDino(world,position){
+    if(!canWalkVisitor(world,position))return null;
+    const spot=rallySpot(world,position);
+    if(!spot)return null;
+    world.stamps.push(spot.species);
+    const prize=world.stamps.length===rallyTarget;
+    if(prize)world.souvenirs[rallyPrize]=1;
+    return {name:speciesInfo[spot.species].name,prize};
+  }
+  function visitorPose(world,visitor,time){
+    const route=navigation(world).routes[visitor.species??(visitor.stego?"stego":"tric")];
+    if(!route||route.length<2)return null;
+    const age=Math.max(0,time-visitor.entered),progress=age/25*(route.length-1);
+    const index=Math.min(route.length-2,Math.floor(progress)),t=Math.min(1,progress-index);
+    const a=route[index],b=route[index+1],lane=(visitor.id%3-1)*.52;
+    return {x:a[0]+(b[0]-a[0])*t,z:a[1]+(b[1]-a[1])*t+lane,
+      heading:Math.atan2(b[0]-a[0],b[1]-a[1]),age};
   }
   function guestShop(world, position) {
     let nearest, limit=3.35;
@@ -666,10 +845,27 @@
     if (key === "souvenir") world.souvenirs[item.name] = (world.souvenirs[item.name] || 0) + 1;
     return item.name;
   }
+  function tourStatus(world) {
+    if(!world.iguano.admitted)return "Nimm zuerst Iguanodons im Park auf.";
+    const platform=placement(world,"riverView");
+    if(!platform)return "Baue den Ufer-Aussichtssteg.";
+    if(boxDistance(platform,placement(world,"iguanoFence"))>4.5)return "Setze den Aussichtssteg näher ans Gehege.";
+    if(!world.buildings.gate||!navigation(world).tour.length)return "Verbinde den Aussichtssteg mit dem Parkeingang.";
+    if(world.iguano.feed<(world.tours.started===null?48:25))return "Fülle erst das Blätterbeet auf.";
+    return "";
+  }
+  function startTour(world) {
+    if(world.area!=="park"||world.tours.started!==null||tourStatus(world))return false;
+    world.tours.started=world.clock;
+    return true;
+  }
   function advance(world, seconds = 1) {
     const events=[];
     const net=navigation(world);
     const open=Object.keys(speciesInfo).filter(id=>herd(world,id).admitted&&net.routes[id]);
+    const benches=world.decorations.filter(item=>item.kind==="bench");
+    const hasBench=Object.fromEntries(Object.entries(net.routes).map(([id,route])=>
+      [id,benches.some(bench=>nearestRoad(bench,segments(route))?.distance<=2.9)]));
     const purchaseTimes=Object.fromEntries(Object.entries(net.routes).map(([id,route])=>[id,["snack","souvenir"].map(key=>{
       const site=placement(world,key), access=site&&nearestRoad(site,segments(route));
       return access&&access.distance<=3.35 ? Math.max(1,Math.min(24,Math.round(25*(access.index+access.t)/(route.length-1)))) : -1;
@@ -689,10 +885,35 @@
         }
       }
       if(world.clock%upkeepPeriod===0)payCosts(world,events);
+      if(world.staff.length)advanceStaff(world,events);
+      if(world.tours.started!==null){
+        const blocked=tourStatus(world);
+        if(blocked){
+          world.tours.started=null;
+          events.push("Führung abgebrochen. "+blocked);
+        }else if(world.clock-world.tours.started>=tourDuration){
+          world.tours.started=null;
+          world.tours.completed++;
+          world.tours.income+=tourRevenue;
+          world.cash+=tourRevenue;
+          events.push("Führung abgeschlossen. +"+tourRevenue+" €");
+        }
+      }
       for(const visitor of world.visitors){
         const id=visitor.species??(visitor.stego?"stego":"tric");
         const [snack,souvenir]=purchaseTimes[id]??[];
         const age=world.clock-visitor.entered;
+        if(age===15&&net.routes[id]){
+          const need=Math.floor(visitor.id/3)%2===0?"bench":"snack";
+          const met=need==="bench"?hasBench[id]:snack>0;
+          visitor.reaction={need,met};
+          world.feedback.push(visitor.reaction);
+          if(world.feedback.length>12)world.feedback.shift();
+          if(met){
+            world.visitorTips+=2;
+            world.cash+=2;
+          }
+        }
         let sale=0;
         if(age===snack&&visitor.id%2===0&&!visitor.boughtSnack){visitor.boughtSnack=true;sale+=4;}
         if(age===souvenir&&visitor.id%3===0&&!visitor.boughtSouvenir){visitor.boughtSouvenir=true;sale+=8;}
@@ -714,7 +935,7 @@
     }
     return [...new Set(events)];
   }
-  const api = { sites, deepAreas, speciesInfo, herd, keeperWage, upkeepPeriod, setKeeper, navigation, observations, stegoNotes, fernTrail, visitorRoute, guestRoute, visitorEntry, entry, parkRoads, nearestRoad, roadDistance, roadPrice, roadError, buildRoad, removeRoad, shops, canWalkVisitor, guestShop, guestPurchase, buildings, essentials, stegoEssentials, planBounds, habitatKeys, fixedSites, decor, parkGoals, placement, positionInPen, fixtures, isPlaceable, mapFootprint, placementError, canBuild, claimGoal, exploring, expedition, countDinos, newWorld, load, save, objective,
+  const api = { sites, deepAreas, speciesInfo, animalArea, riverFord, canWalkRiver, tourDuration, tourRevenue, tourStatus, startTour, herd, keeperWage, keeperCapacity, upkeepPeriod, bulkSize, bulkPrice, stockLimit, canBuyStock, buyStock, hireKeeper, releaseKeeper, keeperFor, assignKeeper, navigation, observations, stegoNotes, fernTrail, visitorRoute, guestRoute, visitorEntry, visitorPose, visitorWishes, rallySpot, stampDino, rallyTarget, rallyPrize, entry, parkRoads, nearestRoad, roadDistance, roadPrice, roadError, buildRoad, removeRoad, shops, canWalkVisitor, guestShop, guestPurchase, buildings, essentials, stegoEssentials, planBounds, habitatKeys, fixedSites, decor, parkGoals, placement, positionInPen, fixtures, isPlaceable, mapFootprint, placementError, canBuild, claimGoal, exploring, expedition, countDinos, newWorld, load, save, removeWorld, objective,
     interact, canInteract, between, unlocked, build, ready, admit, feed, advance };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.DinoWorld = api;

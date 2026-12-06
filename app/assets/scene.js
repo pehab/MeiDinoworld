@@ -221,6 +221,38 @@ function parasaurolophus(m,location,yaw,scale){
  for(const z of [-.26,.26])m.ell(V(1.71,2.64,z),V(.056,.05,.028),rgb('231f1a'),0,8,5);
  m.transform=null;
 }
+const iguanoModels=new Map();
+function drawIguanodon(mesh, position, yaw, scale, pose) {
+ let model=iguanoModels.get(pose);
+ if(!model){
+  const m=new Mesh(), skin=rgb('9e8358'), back=rgb('765638'), light=rgb('d1b988');
+  const lift=pose==="rest"?-.48:0;
+  const stride=pose===1?.26:pose===-1?-.26:0;
+  const lowered=pose==="drink";
+  const chin=lowered?.42:1.75+lift, muzzle=lowered?2.45:1.95;
+  m.tube([[V(-1.5,1.43+lift,0),.30],[V(-.72,1.55+lift,0),.68,.78],
+    [V(.1,1.52+lift,0),.60,.66],[V(.78,1.50+lift,0),.39,.45],[V(1.39,chin+.12,0),.26]],skin,1,13);
+  m.tube([[V(-.92,1.51+lift,0),.41],[V(-1.82,1.39+lift,0),.28],
+    [V(-2.51,1.15+lift,.12),.15],[V(-3.24,.93+lift,.31),.019]],back,1,11);
+  m.ell(V(muzzle-.23,chin+.14,0),V(.44,.29,.26),skin,1,11,7);
+  m.ell(V(muzzle+.04,chin+.03,0),V(.25,.13,.24),light,1,10,7);
+  for(const side of [-1,1]){
+   const z=side*.49;
+   m.ell(V(muzzle-.29,chin+.20,side*.235),V(.049,.053,.025),rgb('302718'),0,7,5);
+   const hind=-.64+side*stride, fore=.78-side*stride;
+   m.tube([[V(-.70,1.56+lift,z),.34],[V(hind+.14,.71+lift*.32,z),.23],
+    [V(hind,.20,z),.14]],back,1,10);
+   m.ell(V(hind+.13,.13,z),V(.27,.14,.17),skin,1,9,5);
+   m.tube([[V(.68,1.43+lift,z*.78),.22],[V(fore-.12,.62+lift*.33,z*.80),.14],
+    [V(fore,.19,z*.80),.10]],skin,1,10);
+   m.ell(V(fore+.10,.115,z*.78),V(.20,.12,.13),skin,1,9,5);
+   m.tube([[V(fore+.13,.21,z*.76),.07],[V(fore+.30,.34,z*.66),.012]],light,1,7);
+  }
+  model=new Float32Array(m.data);
+  iguanoModels.set(pose,model);
+ }
+ addActor(mesh,model,position,yaw,scale);
+}
 function tree(m,x,z,y,h,seed){
  const r=rng(seed), trunk=rgb(r()>.65?'625a4d':'504331');
  const foliage=rgb(['4b6338','536f3c','678045','3d603c','71844a'][Math.floor(r()*5)]);
@@ -327,6 +359,7 @@ function kiosk(m,x,z,souvenirs){
 }
 const presets={
  visitor:{eye:V(-25.8,6.1,15.2),target:V(-17.9,.65,10.45),fov:52,mist:rgb('b4c6a9'),sun:norm(V(-.53,.81,.45)),cavern:0,title:'Parkbesuch'},
+ river:{eye:V(8.2,8.35,16.8),target:V(3.2,.3,6.6),fov:55,mist:rgb('b0c9b0'),sun:norm(V(-.48,.85,.39)),cavern:.08,title:'Flusstal'},
  basalt:{eye:V(8,8.05,16.3),target:V(3.2,.9,6.9),fov:55,mist:rgb('949195'),sun:norm(V(-.50,.81,.41)),cavern:.6,title:'Basaltkammer'},
  mist:{eye:V(8,8.05,16.3),target:V(3.2,.9,6.9),fov:55,mist:rgb('a1b5b1'),sun:norm(V(-.50,.81,.41)),cavern:.40,title:'Nebelsenke'},
  grove:{eye:V(8.0,8.05,16.3),target:V(3.2,.9,6.9),fov:55,mist:rgb('a1af88'),sun:norm(V(-.50,.81,.41)),cavern:.25,title:'Farnwald'},
@@ -346,15 +379,19 @@ function groundHeight(scene,x,z,water=true,lake=null){
  const cave=scene==='cave',young=scene==='young';
  const raw=.19*Math.sin(x*.48+z*.13)*Math.cos(z*.54)+.095*Math.sin(x*1.1-z*.79);
  if(young)return raw*.40;
+ if(scene==="river"){
+  const {far,near}=DinoWorld.riverFord, center=(far+near)/2;
+  return raw-.68*(1-smooth(1.0,2.0,Math.abs(z-center)));
+ }
  const pond=lake ?? lakeShape(scene,null);
  const bank=Math.hypot((x-pond.x)/pond.rx,(z-pond.z)/pond.rz);
  const depression=water?(1-smooth(.68,1.21,bank))*(cave?.80:.62):0;
  return raw-depression+(cave?.17*smooth(0,14,Math.abs(x+2)):0);
 }
 function geometry(scene,world=null){
- const grove=scene==='grove',cave=scene==='cave',young=scene==='young';
- const deep=scene==='basalt'||scene==='mist', park=!cave&&!young&&!grove&&!deep;
- const m=new Mesh(),r=rng(cave?71:grove?803:scene==="basalt"?266:scene==="mist"?489:147);
+ const grove=scene==='grove',cave=scene==='cave',young=scene==='young',river=scene==='river';
+ const deep=scene==='basalt'||scene==='mist', park=!DinoWorld.animalArea(scene)&&!young;
+ const m=new Mesh(),r=rng(cave?71:grove?803:scene==="basalt"?266:scene==="mist"?489:river?531:147);
  const b=world?.buildings;
  const water=cave||(park&&(!b||Boolean(b.water)));
  const lake=lakeShape(scene,park?world:null);
@@ -362,16 +399,17 @@ function geometry(scene,world=null){
  const height=(x,z)=>groundHeight(scene,x,z,water,lake);
  const roads=park?DinoWorld.parkRoads(world):[];
  const clearRoad=(x,z)=>roads.length>0&&DinoWorld.nearestRoad({x,z},roads).distance<1.38;
- const buildings=park?["gate","snack","souvenir","deck"].map(key=>DinoWorld.placement(world,key)).filter(Boolean):[];
+ const buildings=park?["gate","snack","souvenir","deck","riverView","feedStore"].map(key=>DinoWorld.placement(world,key)).filter(Boolean):[];
  const freeOfBuildings=(x,z)=>buildings.some(p=>Math.abs(p.x-x)<2.05&&Math.abs(p.z-z)<1.65);
  const habitats=park?DinoWorld.habitatKeys.map(key=>DinoWorld.placement(world,key)).filter(Boolean):[];
  const soil=(x,z)=>{
   const damp=water && !young && bank(x,z)<1.17+.08*Math.sin(z*1.58+x), nearNest=young&&Math.hypot(x-1.6,z+.8)<1.13;
   const patch=.40+.23*Math.sin(x*.67+z*.48)+.17*Math.cos(z*.93-x*.38);
+  if(river&&z>-.15&&z<7.75)return mix(rgb('938061'),rgb('c5af82'),patch);
   if(damp||nearNest)return mix(rgb('554936'),rgb('817356'),patch);
   return mix(rgb(cave?'43593c':grove?'485e3c':'586b42'),rgb(cave?'6e7956':grove?'7e8d55':'899251'),patch);
  };
- const d=(cave||grove||deep)?.93:.76;
+ const d=(cave||grove||deep||river)?.93:.76;
  const bounds=cave?[-27,27,-32,23]:[-32,32,-36,26];
  for(let z=bounds[2];z<bounds[3];z+=d)for(let x=bounds[0];x<bounds[1];x+=d){
   const pt=(a,b)=>V(a,height(a,b),b);
@@ -382,20 +420,29 @@ function geometry(scene,world=null){
   m.quad(add(surface,V(-w,0,-d)),add(surface,V(-w,0,d)),add(surface,V(w,0,d)),add(surface,V(w,0,-d)),rgb(cave?'476e68':'527874'),3);
  }
  const point=(x,z)=>V(x,height(x,z),z);
+ const trackMarks=(x,z)=>{
+  for(let i=0;i<5;i++){
+   const a=x+(i%2)*.34,d=z+i*.42-.84;
+   m.ell(V(a,height(a,d)+.039,d),V(.15,.024,.20),rgb('674d39'),0,8,5);
+   for(let toe=-1;toe<=1;toe++)m.ell(V(a+toe*.112,height(a,d)+.04,d-.15),V(.049,.024,.13),rgb('674d39'),0,7,5);
+  }
+ };
  const shrubs=young?106:143;
  for(let i=0;i<shrubs;i++){
   const x=(r()-.5)*(young?23:47),z=r()*(young?18:46)-(young?11:29);
+  if(river&&z>-.05&&z<10)continue;
   if((!young&&bank(x,z)<1.22)||(park&&(clearRoad(x,z)||freeOfBuildings(x,z)))||(young&&x>-2&&x<3&&z>-2&&z<1.6))continue;
   m.ell(add(point(x,z),V(0,.15,0)),V(.31+r()*.7,.19+r()*.36,.32+r()*.35),rgb(r()>.44?'526740':'6a7849'),0,8,5,.18);
  }
  for(let i=0;i<2050;i++){
   const x=(r()-.50)*(young?24:50),z=r()*(young?17:45)-(young?11:28);
+  if(river&&z>-.05&&z<10)continue;
   if((!young&&bank(x,z)<.99)||(park&&(clearRoad(x,z)||freeOfBuildings(x,z)))||(young&&x>.1&&x<2.8&&z>-1.9&&z<1.0))continue;
   plant(m,x,height(x,z),z,.115+r()*.26,i*509,i%19===0);
  }
  for(let i=0;i<85;i++){
   const x=(r()-.5)*53,z=r()*39-33;
-  const clear=park?(clearRoad(x,z)||freeOfBuildings(x,z)||habitats.some(site=>Math.abs(x-site.x)<site.width/2+.6&&Math.abs(z-site.z)<site.depth/2+.6)): (grove||deep)?(x>-12&&x<14&&z>-10): young?(z>-.95&&Math.abs(x)<8):(Math.abs(x+1)<11&&z>-16);
+  const clear=park?(clearRoad(x,z)||freeOfBuildings(x,z)||habitats.some(site=>Math.abs(x-site.x)<site.width/2+.6&&Math.abs(z-site.z)<site.depth/2+.6)): (grove||deep||river)?(x>-12&&x<14&&z>-10): young?(z>-.95&&Math.abs(x)<8):(Math.abs(x+1)<11&&z>-16);
   if(clear||(!young&&bank(x,z)<1.20))continue;
   tree(m,x,z,height(x,z),2.1+r()*(cave?3.5:4.5),i*29+23);
  }
@@ -425,10 +472,33 @@ function geometry(scene,world=null){
   }
   const deck=DinoWorld.placement(world,"deck");
   if(deck)pavilion(m,deck.x,deck.z);
-  for(const [id,prefix] of [["tric",""],["stego","stego"],["ankylo","ankylo"],["para","para"]]){
+  const store=DinoWorld.placement(world,"feedStore");
+  if(store){
+   const {x,z}=store;
+   m.box(V(x,.72,z),V(2.65,1.42,1.90),rgb('806544'),2);
+   m.box(V(x,1.61,z),V(2.84,.23,2.1),rgb('577c60'),2);
+   m.box(V(x,.62,z+.97),V(.90,1.18,.08),rgb('574b32'),2);
+   m.box(V(x,1.37,z+1.01),V(.85,.33,.06),rgb('b8cb8c'),2);
+   for(const a of [-.90,.92])m.box(V(x+a,.23,z+.89),V(.48,.44,.47),rgb('b09158'),2);
+  }
+  const platform=DinoWorld.placement(world,"riverView");
+  if(platform){
+   const {x,z}=platform;
+   m.box(V(x,.38,z),V(3.0,.38,2.14),wood,2);
+   for(let i=0;i<11;i++)m.box(V(x-1.37+i*.274,.59,z),V(.252,.09,2.12),rgb(i%2?'a67c50':'b88959'),2);
+   for(const a of [-1.34,1.34])m.box(V(x+a,.86,z),V(.15,1.09,.15),wood,2);
+   m.box(V(x,1.33,z),V(2.84,.17,.17),wood,2);
+   m.box(V(x,1.62,z),V(1.26,.46,.12),rgb('466d71'),2);
+  }
+  for(const [id,prefix] of [["tric",""],["stego","stego"],["ankylo","ankylo"],["para","para"],["iguano","iguano"]]){
    const key=kind=>prefix?prefix+kind[0].toUpperCase()+kind.slice(1):kind;
    const drink=DinoWorld.placement(world,key("water"));
-   if(drink&&id!=="tric"){
+   if(drink&&id==="iguano"){
+    const {x,z}=drink,y=height(x,z);
+    m.ell(V(x,y+.045,z),V(2.56,.19,1.56),rgb('b9a17a'),2,15,7);
+    m.ell(V(x,y+.18,z),V(2.14,.085,1.23),rgb('507f82'),3,17,7);
+    for(let i=0;i<6;i++)plant(m,x-2.09+i*.54,y,z-1.05,.43,5551+i*51,true);
+   }else if(drink&&id!=="tric"){
     const {x,z}=drink,y=height(x,z);
     m.box(V(x,y+.10,z),V(3.0,.30,1.67),stone,2);
     m.box(V(x,y+.26,z),V(2.72,.026,1.40),rgb('597a73'),3);
@@ -478,6 +548,26 @@ function geometry(scene,world=null){
    dinosaur(m,point(6.9,-1.7),-2.84,.93,'7e7861',.58);
    dinosaur(m,point(1.43,2.40),-.04,.55,'a28a62',.13);
   }
+ }else if(river){
+  const {x:fordX,near,far}=DinoWorld.riverFord;
+  m.quad(V(-32,-.17,far-.40),V(-32,-.17,near+.30),V(32,-.17,near+.30),V(32,-.17,far-.40),rgb('43868c'),3);
+  for(let i=0;i<19;i++){
+   const x=-15+r()*31,z=far+.35+r()*2.5;
+   m.box(V(x,-.151,z),V(.35+r()*1.7,.009,.052),rgb('77b0ab'),3);
+  }
+  for(let i=0;i<8;i++){
+   const z=far-.05+i*.50,x=fordX+(i%2===0?.37:-.37);
+   m.ell(V(x,-.12,z),V(.95,.23,.49),rgb(i%2?'bbb29d':'c8bfa9'),2,10,6,.10);
+  }
+  for(let i=0;i<28;i++){
+   const x=-16+r()*32,z=i%2?far-.71:near+.34;
+   if(Math.abs(x-fordX)<2.1)continue;
+   plant(m,x,height(x,z),z,.40+r()*.64,627+i*23,true);
+  }
+  for(const [x,z,h] of [[-8,-2.5,5],[-5.8,-2.3,4],[-3.4,-5.5,5.5],[1,-5.6,6.5],[6,-4,4],[12,7,5]]){
+   tree(m,x,z,height(x,z),h,794+Math.floor(h*12));
+  }
+  trackMarks(-3.3,6.7);
  }else if(deep){
   const basalt=scene==="basalt";
   const rock=rgb(basalt?'5c5760':'788982');
@@ -495,6 +585,12 @@ function geometry(scene,world=null){
    for(let i=0;i<22;i++)plant(m,i*.72-8,height(i*.72-8,-2.6),-2.6,.65,830+i*22,true);
   }
  }else if(grove){
+  if(world?.explorationTarget===4){
+   trackMarks(-4.8,6.4);
+   for(const [x,z,h] of [[-8.6,-.6,1.2],[-7.4,-1.7,1.35],[-5.25,-.6,1.56]]){
+    m.ell(add(point(x,z),V(0,.52,0)),V(.65,h,.56),rgb('9e9c85'),2,10,6,.19);
+   }
+  }
   for(let i=0;i<38;i++){
    const x=(r()-.5)*43,z=-5-r()*17;
    if(z<-12||Math.abs(x)>13)
@@ -594,6 +690,9 @@ function crowdPerson(mesh,position,heading,color,scale,phase){
   model=new Float32Array(local.data);
   crowdModels.set(key,model);
  }
+ addActor(mesh,model,position,heading,scale);
+}
+function addActor(mesh,model,position,heading,scale){
  const c=Math.cos(heading),s=Math.sin(heading);
  for(let i=0;i<model.length;i+=10){
   const x=model[i],z=model[i+2],nx=model[i+3],nz=model[i+5];
@@ -634,29 +733,97 @@ function parkWildlife(scene,world,time){
  return new Float32Array(m.data);
 }
 
+function iguanoActivity(world,time,index) {
+ const pen=DinoWorld.placement(world,"iguanoFence");
+ const stops=["iguanoWater","iguanoFood","iguanoRefuge"].map(key=>DinoWorld.placement(world,key));
+ if(!pen||stops.some(item=>!item))return null;
+ const cycle=21, beat=7, base=(time+index*3.5)%cycle;
+ const active=Math.floor(base/beat), along=base%beat, focus=stops[active];
+ const targets=stops.map(site=>{
+  const side=site.z<pen.z?1:-1;
+  return {x:clamp(site.x+(index-1)*1.6,pen.x-pen.width/2+1.6,pen.x+pen.width/2-1.6),
+    z:clamp(site.z+side*1.95,pen.z-pen.depth/2+1.35,pen.z+pen.depth/2-1.35)};
+ });
+ const from=targets[(active+2)%3], goal=targets[active], walking=along<3;
+ const phase=smooth(0,3,along);
+ const position={x:from.x+(goal.x-from.x)*phase,z:from.z+(goal.z-from.z)*phase};
+ const gaze=walking?{x:goal.x-from.x,z:goal.z-from.z}:{x:focus.x-goal.x,z:focus.z-goal.z};
+ return {position,yaw:Math.atan2(-gaze.z,gaze.x),
+   pose:walking?Math.round(Math.sin(time*8)):active===2?"rest":"drink"};
+}
+
+function tourGroup(m,route,age){
+ const duration=DinoWorld.tourDuration;
+ const lengths=route.slice(1).map((b,i)=>Math.hypot(b[0]-route[i][0],b[1]-route[i][1]));
+ const total=lengths.reduce((sum,n)=>sum+n,0);
+ for(let i=0;i<5;i++){
+  const t=age-i*.42;
+  if(t<0||t>duration-1.75)continue;
+  const progress=t<8?t/16:t<12?.5:.5+(t-12)/(2*(duration-13.75));
+  let distance=total*progress, segment=0;
+  while(segment<lengths.length-1&&distance>lengths[segment])distance-=lengths[segment++];
+  const a=route[segment],b=route[segment+1],fraction=clamp(distance/(lengths[segment]||1),0,1);
+  const x=a[0]+(b[0]-a[0])*fraction,z=a[1]+(b[1]-a[1])*fraction;
+  const heading=Math.atan2(b[0]-a[0],b[1]-a[1]);
+  const lane=(i-2)*.29, stopped=t>=8&&t<12;
+  crowdPerson(m,V(x+Math.cos(heading)*lane,.33,z-Math.sin(heading)*lane),
+    heading,i===0?'3e8385':guestPaint[i],i===3?.72:1,stopped?0:t*8);
+ }
+}
+
+function workerGeometry(m,scene,world,time){
+ const pond=lakeShape(scene,world);
+ for(const worker of world.staff){
+  const trip=worker.trip;
+  if(!trip)continue;
+  const age=Math.max(0,time-trip.start),out=age<trip.seconds;
+  const progress=clamp(out?age/trip.seconds:2-age/trip.seconds,0,1);
+  const x=trip.from.x+(trip.to.x-trip.from.x)*progress;
+  const z=trip.from.z+(trip.to.z-trip.from.z)*progress;
+  const elevation=(x,z)=>Math.max(0,groundHeight(scene,x,z,world.buildings.water,pond));
+  const y=elevation(x,z);
+  const direction=Math.atan2(trip.to.x-trip.from.x,trip.to.z-trip.from.z)+(out?0:Math.PI);
+  const bearing=[Math.sin(direction),Math.cos(direction)];
+  crowdPerson(m,V(x,y,z),direction,'507448',1,time*9);
+  const cartX=x+bearing[0]*.63,cartZ=z+bearing[1]*.63,cartY=elevation(cartX,cartZ);
+  m.box(V(cartX,cartY+.32,cartZ),V(.52,.27,.68),wood,2,direction);
+  if(out)m.box(V(cartX,cartY+.53,cartZ),V(.41,.21,.53),rgb('819653'),1,direction);
+  for(const side of [-1,1]){
+   const wheel=V(cartX+bearing[1]*.29*side,cartY+.15,cartZ-bearing[0]*.29*side);
+   m.ell(wheel,V(.12,.14,.12),rgb('35372b'),2,7,5);
+  }
+ }
+}
 function movingGeometry(scene,world,time,rangerAngle,moving,visit=null){
  const m=new Mesh();
  if(!world)return new Float32Array();
- const cave=scene==='cave',away=cave||scene==='grove'||scene==='basalt'||scene==='mist';
+ const cave=scene==='cave',away=DinoWorld.animalArea(scene);
  const water=cave||(!away&&world.buildings.water);
  if(visit || DinoWorld.exploring(world)){
   const ranger=visit ? visit.position : away ? world.caveRanger : world.ranger;
   const bob=moving?Math.abs(Math.sin(time*8))*.048:0;
   const ground=groundHeight(scene,ranger.x,ranger.z,water,lakeShape(scene,cave?null:world));
-  const height=visit?Math.max(.32,ground):ground;
+  const height=visit?Math.max(.32,ground):scene==="river"&&DinoWorld.canWalkRiver(ranger)?Math.max(.04,ground):ground;
   person(m,V(ranger.x,height+bob,ranger.z),rangerAngle,visit?'b86b51':'a48548',1,!visit,moving?time*8:0);
  }
  if(away)return new Float32Array(m.data);
- const routes=DinoWorld.navigation(world).routes;
- for(const v of world.visitors){
-  const route=routes[v.species??(v.stego?"stego":"tric")];
-  if(!route||route.length<2)continue;
-  const age=Math.max(0,time-v.entered),progress=age/25*(route.length-1);
-  const index=Math.min(route.length-2,Math.floor(progress)),t=clamp(progress-index,0,1);
-  const a=route[index],b=route[index+1],lane=(v.id%3-1)*.52;
-  const xyz=V(a[0]+(b[0]-a[0])*t,.32,a[1]+(b[1]-a[1])*t+lane);
-  const heading=Math.atan2(b[0]-a[0],b[1]-a[1]);
-  crowdPerson(m,xyz,heading,guestPaint[v.id%guestPaint.length],v.id%4===2?.72:1,age*8);
+ const routes=DinoWorld.navigation(world);
+ if(world.staff.length)workerGeometry(m,scene,world,time);
+ if(world.iguano.admitted){
+  const count=world.iguano.young?3:2, lake=lakeShape(scene,world);
+  for(let i=0;i<count;i++){
+   const activity=iguanoActivity(world,time,i);
+   if(!activity)continue;
+   const {x,z}=activity.position;
+   drawIguanodon(m,V(x,groundHeight(scene,x,z,water,lake),z),activity.yaw,i===2?.42:i===1?.68:.76,activity.pose);
+  }
+ }
+ if(world.tours.started!==null&&routes.tour.length)tourGroup(m,routes.tour,Math.max(0,time-world.tours.started));
+ for(const visitor of world.visitors){
+  const pose=DinoWorld.visitorPose(world,visitor,time);
+  if(!pose)continue;
+  crowdPerson(m,V(pose.x,.32,pose.z),pose.heading,guestPaint[visitor.id%guestPaint.length],
+    visitor.id%4===2?.72:1,pose.age*8);
  }
  return new Float32Array(m.data);
 }
@@ -665,6 +832,12 @@ function expeditionWildlife(scene, time) {
  const m=new Mesh();
  const cave=scene==="cave";
  const point=(x,z)=>V(x,groundHeight(scene,x,z,cave),z);
+ if(scene==="river"){
+  drawIguanodon(m,point(2.8,-1.65),-1.38,.83,"drink");
+  drawIguanodon(m,point(-2.0,-2.12),.11,.75,"drink");
+  drawIguanodon(m,point(-6.0,-1.55),-.34,.80,"rest");
+  return new Float32Array(m.data);
+ }
  if(scene==="basalt"||scene==="mist"){
   const model=scene==="basalt"?ankylosaurus:parasaurolophus;
   model(m,point(-.3,-1.7),.20,1.03);
