@@ -12,6 +12,8 @@ Auf Expedition kannst du nach einer Beobachtung mit Fernglas und Kamera näher h
 
 Die Gärtnerei versorgt das Futterlager mit eigenen Pflanzen. Die Dino-Familien wechseln sichtbar zwischen Wasser, Futter und Rückzug. Im Tier-Reiter helfen Symbole dabei, die Versorgung zu prüfen.
 
+Hinter der Nebelsenke führt der Hochpfad zu einer wandernden Brachiosaurus-Familie. Im Park kannst du einen Rundgang mit eigenen Gehegestopps an der Rangerstation starten. Besucher können am Bahnhof einsteigen und bis zur selbst platzierten Haltestelle fahren.
+
 ## Spielen
 
 Veröffentlichte APKs findest du unter [GitHub Releases](https://github.com/pehab/MeiDinoworld/releases). Auf dem Gerät wird Android ab Version 8 mit einem aktuellen Android System WebView und WebGL 2 benötigt. Welten, Parkkasse und Tierpflege werden nur auf dem Gerät gespeichert. Die Schaltfläche „Nach Updates suchen“ fragt die neueste GitHub-Veröffentlichung ab und öffnet einen verfügbaren APK-Download im Browser.
