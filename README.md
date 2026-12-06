@@ -6,6 +6,8 @@ Auf dem Parkplan platzierst du den Eingang, Wege, Gehege, Tieranlagen und Ständ
 
 Die Parkverwaltung hat Reiter für Bauen, Tiere, Besucher, Erkunden und Kasse. Ein Pfleger betreut bis zu zwei zugewiesene Gehege. Vom frei platzierten Futterlager aus liefert er den Vorrat mit dem Wagen. Ist der Vorrat leer, kauft er einzelne Portionen aus der Parkkasse.
 
+Im Besucher-Reiter siehst du, ob Gäste Sitzplätze oder einen Imbiss am Weg finden. Besucher können am Gehege Stempel für den Besucherpass sammeln. Drei verschiedene Arten ergeben ein Rallye-Abzeichen. Einzelne Welten lassen sich im Weltenmenü nach einer Bestätigung löschen.
+
 ## Spielen
 
 Veröffentlichte APKs findest du unter [GitHub Releases](https://github.com/pehab/MeiDinoworld/releases). Auf dem Gerät wird Android ab Version 8 mit einem aktuellen Android System WebView und WebGL 2 benötigt. Welten, Parkkasse und Tierpflege werden nur auf dem Gerät gespeichert. Die Schaltfläche „Nach Updates suchen“ fragt die neueste GitHub-Veröffentlichung ab und öffnet einen verfügbaren APK-Download im Browser.

@@ -819,15 +819,11 @@ function movingGeometry(scene,world,time,rangerAngle,moving,visit=null){
   }
  }
  if(world.tours.started!==null&&routes.tour.length)tourGroup(m,routes.tour,Math.max(0,time-world.tours.started));
- for(const v of world.visitors){
-  const route=routes.routes[v.species??(v.stego?"stego":"tric")];
-  if(!route||route.length<2)continue;
-  const age=Math.max(0,time-v.entered),progress=age/25*(route.length-1);
-  const index=Math.min(route.length-2,Math.floor(progress)),t=clamp(progress-index,0,1);
-  const a=route[index],b=route[index+1],lane=(v.id%3-1)*.52;
-  const xyz=V(a[0]+(b[0]-a[0])*t,.32,a[1]+(b[1]-a[1])*t+lane);
-  const heading=Math.atan2(b[0]-a[0],b[1]-a[1]);
-  crowdPerson(m,xyz,heading,guestPaint[v.id%guestPaint.length],v.id%4===2?.72:1,age*8);
+ for(const visitor of world.visitors){
+  const pose=DinoWorld.visitorPose(world,visitor,time);
+  if(!pose)continue;
+  crowdPerson(m,V(pose.x,.32,pose.z),pose.heading,guestPaint[visitor.id%guestPaint.length],
+    visitor.id%4===2?.72:1,pose.age*8);
  }
  return new Float32Array(m.data);
 }

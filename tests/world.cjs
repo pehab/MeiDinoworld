@@ -360,3 +360,52 @@ const migratedStaff=g.load(storage).worlds[0];
 assert.deepEqual(migratedStaff.staff.map(worker=>worker.pens),[["tric"],["stego"]]);
 assert.equal(migratedStaff.stock,0);
 console.log("Shared staffing, travel time, stock accounting, shifted assignments and old keepers passed.");
+
+const removable={worlds:[w,w2],last:w2.id};
+assert.equal(g.removeWorld(removable,"inexistent"),null);
+const fewer=g.removeWorld(removable,w2.id);
+assert.deepEqual(fewer,{worlds:[w],last:w.id});
+assert.equal(removable.worlds.length,2);
+assert.deepEqual(g.removeWorld(fewer,w.id),{worlds:[],last:null});
+
+const rallyPark=g.newWorld("feedback","Rallye-Park");
+Object.assign(rallyPark,{cash:1000,notes:3,discovered:3,admitted:true});
+rallyPark.stego.admitted=true;
+rallyPark.stego.notes=3;
+rallyPark.iguano.admitted=true;
+rallyPark.iguano.notes=3;
+assert.ok(g.build(rallyPark,"gate",{x:-24,z:8}));
+assert.ok(g.build(rallyPark,"fence",{x:-16,z:-5,width:12,depth:10}));
+assert.ok(g.build(rallyPark,"stegoFence",{x:3,z:-9,width:14,depth:10}));
+assert.ok(g.build(rallyPark,"iguanoFence",{x:21,z:-9,width:12,depth:10}));
+const spotFor=id=>{
+  const route=g.guestRoute(rallyPark,id);
+  const [x,z]=route[(route.length-1)/2];
+  return {x,z};
+};
+assert.equal(g.stampDino(rallyPark,{x:-16,z:2.5}),null);
+for(const [a,b] of [
+  [{x:-24,z:8},{x:25,z:8}],[{x:-16,z:8},{x:-16,z:2.5}],
+  [{x:3,z:8},{x:3,z:-1.5}],[{x:22,z:8},{x:22,z:-1.5}]
+])assert.ok(g.buildRoad(rallyPark,a,b));
+assert.deepEqual(g.stampDino(rallyPark,spotFor("tric")),{name:"Triceratops",prize:false});
+assert.equal(g.stampDino(rallyPark,spotFor("tric")),null);
+assert.equal(g.stampDino(rallyPark,spotFor("stego")).prize,false);
+assert.equal(g.stampDino(rallyPark,spotFor("iguano")).prize,true);
+assert.equal(rallyPark.souvenirs[g.rallyPrize],1);
+g.advance(rallyPark,45);
+assert.equal(rallyPark.visitorTips,0);
+assert.ok(rallyPark.feedback.some(reply=>!reply.met&&reply.need==="bench"));
+assert.ok(rallyPark.feedback.some(reply=>!reply.met&&reply.need==="snack"));
+assert.ok(g.build(rallyPark,"bench",{x:-17,z:10.5}));
+assert.ok(g.build(rallyPark,"snack",{x:-21,z:11}));
+g.advance(rallyPark,48);
+assert.ok(rallyPark.visitorTips>0);
+assert.equal(rallyPark.feedback.length,12);
+assert.ok(rallyPark.feedback.every(reply=>reply.met));
+g.save(storage,{worlds:[rallyPark],last:rallyPark.id});
+const rallyReload=g.load(storage).worlds[0];
+assert.deepEqual(rallyReload.stamps,rallyPark.stamps);
+assert.equal(rallyReload.souvenirs[g.rallyPrize],1);
+assert.equal(rallyReload.visitorTips,rallyPark.visitorTips);
+console.log("Isolated world deletion, path-based visitor wishes and the persistent visitor rally passed.");

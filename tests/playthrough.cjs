@@ -315,6 +315,49 @@ async function playthrough() {
   await until(()=>world.tours.completed===1,"Tour did not complete",39000);
   check(world.tours.income===World.tourRevenue,"Tour income not recorded");
   check(renderer.gl.getError()===renderer.gl.NO_ERROR,"WebGL error during Iguanodon tour");
+  tap("build-open");
+  tab("visitors");
+  check(id("panel-content").textContent.includes("Das sagen die letzten Besucher"),"No visitor feedback in management");
+  tap("panel-close");
+  tap("menu-open");
+  [...document.querySelectorAll(".world-row button")].find(node=>node.getAttribute("aria-label")==="Farnwald besuchen").click();
+  async function stampAlongRoute(speciesName,returnToGate) {
+    const route=World.guestRoute(world,speciesName);
+    const stop=(route.length-1)/2;
+    check(stop>0,"Missing rally route to "+speciesName);
+    const limit=returnToGate?route.length:stop+1;
+    for(let i=1;i<limit;i++){
+      const [x,z]=route[i];
+      await walkTo({x,z},.63);
+      if(i===stop){
+        await until(()=>!id("rally-stamp").hidden,"No stamp control at "+speciesName);
+        tap("rally-stamp");
+        check(world.stamps.includes(speciesName),"Missing stamp for "+speciesName);
+      }
+    }
+  }
+  await stampAlongRoute("tric",true);
+  await stampAlongRoute("stego",true);
+  await stampAlongRoute("iguano",false);
+  tap("guest-bag");
+  check(id("panel-content").textContent.includes(World.rallyPrize),"Rally badge missing from pass");
+  tap("panel-close");
+  tap("menu-open");
+  create("Löschprobe");
+  const temporary=world.id;
+  tap("menu-open");
+  const remove=[...document.querySelectorAll(".world-remove")].find(node=>node.getAttribute("aria-label")==="Löschprobe löschen");
+  check(remove,"World delete action missing");
+  remove.click();
+  check(id("delete-world").open&&id("delete-question").textContent.includes("Löschprobe"),"Delete confirmation is not specific");
+  tap("delete-cancel");
+  check(World.load(saveStorage).worlds.some(slot=>slot.id===temporary),"Cancel deleted a world");
+  remove.click();
+  tap("delete-confirm");
+  const saves=World.load(saveStorage).worlds;
+  check(saves.length===2&&!saves.some(slot=>slot.id===temporary)&&saves.some(slot=>slot.id===originalId),
+    "World deletion removed the wrong save or did not persist");
+  [...document.querySelectorAll(".world-entry")].find(node=>node.textContent.includes("Farnwald")).click();
   return { tourIncome:world.tours.income,dinosaurs:World.countDinos(world), paidVisitors:world.admittedVisitors,
     visitorsInPark:world.visitors.length, income:world.income, savedWorlds:2 };
 }

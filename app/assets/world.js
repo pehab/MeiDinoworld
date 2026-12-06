@@ -174,6 +174,12 @@
   const baseTicketPrice=8;
   const tourDuration=22;
   const tourRevenue=24;
+  const rallyTarget=3;
+  const rallyPrize="Dino-Rallye-Abzeichen";
+  const visitorWishes={
+    bench:{icon:"🪑",label:"Sitzplatz"},
+    snack:{icon:"🥤",label:"Getränk"}
+  };
   const upkeepPeriod=30;
   const speciesId=id=>id===true?"stego":id===false?"tric":id;
   const herd=(world,id)=>id==="tric"?world:world[id];
@@ -196,7 +202,7 @@
     return {
       id, name, discovered: 0, notes: 0, area: "park", ranger: start(), caveRanger: caveStart(),
       stego: newStego(), ankylo:newStego(),para:newStego(),iguano:newStego(),tours:newTours(),explorationTarget:1,staff:[],stock:0,expenses:{food:0,wages:0,park:0}, cash: 410, buildings: {}, layout: {}, roads: [], decorations: [], rewards: {}, admitted: false, young: false, feed: 0, care: 0,
-      visitors: [], admittedVisitors: 0, income: 0, shopIncome: 0, souvenirs: {}, clock: 0, nextVisit: 1
+      visitors: [], admittedVisitors: 0, income: 0, shopIncome: 0, visitorTips:0, feedback:[], stamps:[], souvenirs: {}, clock: 0, nextVisit: 1
     };
   }
   function load(storage) {
@@ -217,6 +223,9 @@
         world.stego.trail = 0;
       }
       world.shopIncome ??= 0;
+      world.visitorTips ??= 0;
+      world.feedback ??= [];
+      world.stamps ??= [];
       world.souvenirs ??= {};
       world.layout ??= {};
       world.decorations ??= [];
@@ -243,6 +252,11 @@
       }
     }
     return game;
+  }
+  function removeWorld(slots,id) {
+    const worlds=slots.worlds.filter(world=>world.id!==id);
+    if(worlds.length===slots.worlds.length)return null;
+    return {worlds,last:slots.last===id?worlds.at(-1)?.id??null:slots.last};
   }
   function save(storage, slot) {
     storage.setItem(storageKey, JSON.stringify(slot));
@@ -781,6 +795,35 @@
     if(net.gate?.distance<=2.25 && project(point,[[e.x,e.z],[net.gate.x,net.gate.z]]).distance<=1.05)return true;
     return (nearestRoad(point,net.active)?.distance ?? Infinity)<=1.52;
   }
+  function rallySpot(world,point,range=1.95){
+    if(!world.buildings.gate)return null;
+    let closest=null;
+    for(const [species,route] of Object.entries(navigation(world).routes)){
+      if(world.stamps.includes(species)||!herd(world,species).admitted)continue;
+      const [x,z]=route[(route.length-1)/2];
+      const distance=between(point,{x,z});
+      if(distance<=range&&(!closest||distance<closest.distance))closest={species,x,z,distance};
+    }
+    return closest;
+  }
+  function stampDino(world,position){
+    if(!canWalkVisitor(world,position))return null;
+    const spot=rallySpot(world,position);
+    if(!spot)return null;
+    world.stamps.push(spot.species);
+    const prize=world.stamps.length===rallyTarget;
+    if(prize)world.souvenirs[rallyPrize]=1;
+    return {name:speciesInfo[spot.species].name,prize};
+  }
+  function visitorPose(world,visitor,time){
+    const route=navigation(world).routes[visitor.species??(visitor.stego?"stego":"tric")];
+    if(!route||route.length<2)return null;
+    const age=Math.max(0,time-visitor.entered),progress=age/25*(route.length-1);
+    const index=Math.min(route.length-2,Math.floor(progress)),t=Math.min(1,progress-index);
+    const a=route[index],b=route[index+1],lane=(visitor.id%3-1)*.52;
+    return {x:a[0]+(b[0]-a[0])*t,z:a[1]+(b[1]-a[1])*t+lane,
+      heading:Math.atan2(b[0]-a[0],b[1]-a[1]),age};
+  }
   function guestShop(world, position) {
     let nearest, limit=3.35;
     for (const key of Object.keys(shops)) {
@@ -820,6 +863,9 @@
     const events=[];
     const net=navigation(world);
     const open=Object.keys(speciesInfo).filter(id=>herd(world,id).admitted&&net.routes[id]);
+    const benches=world.decorations.filter(item=>item.kind==="bench");
+    const hasBench=Object.fromEntries(Object.entries(net.routes).map(([id,route])=>
+      [id,benches.some(bench=>nearestRoad(bench,segments(route))?.distance<=2.9)]));
     const purchaseTimes=Object.fromEntries(Object.entries(net.routes).map(([id,route])=>[id,["snack","souvenir"].map(key=>{
       const site=placement(world,key), access=site&&nearestRoad(site,segments(route));
       return access&&access.distance<=3.35 ? Math.max(1,Math.min(24,Math.round(25*(access.index+access.t)/(route.length-1)))) : -1;
@@ -857,6 +903,17 @@
         const id=visitor.species??(visitor.stego?"stego":"tric");
         const [snack,souvenir]=purchaseTimes[id]??[];
         const age=world.clock-visitor.entered;
+        if(age===15&&net.routes[id]){
+          const need=Math.floor(visitor.id/3)%2===0?"bench":"snack";
+          const met=need==="bench"?hasBench[id]:snack>0;
+          visitor.reaction={need,met};
+          world.feedback.push(visitor.reaction);
+          if(world.feedback.length>12)world.feedback.shift();
+          if(met){
+            world.visitorTips+=2;
+            world.cash+=2;
+          }
+        }
         let sale=0;
         if(age===snack&&visitor.id%2===0&&!visitor.boughtSnack){visitor.boughtSnack=true;sale+=4;}
         if(age===souvenir&&visitor.id%3===0&&!visitor.boughtSouvenir){visitor.boughtSouvenir=true;sale+=8;}
@@ -878,7 +935,7 @@
     }
     return [...new Set(events)];
   }
-  const api = { sites, deepAreas, speciesInfo, animalArea, riverFord, canWalkRiver, tourDuration, tourRevenue, tourStatus, startTour, herd, keeperWage, keeperCapacity, upkeepPeriod, bulkSize, bulkPrice, stockLimit, canBuyStock, buyStock, hireKeeper, releaseKeeper, keeperFor, assignKeeper, navigation, observations, stegoNotes, fernTrail, visitorRoute, guestRoute, visitorEntry, entry, parkRoads, nearestRoad, roadDistance, roadPrice, roadError, buildRoad, removeRoad, shops, canWalkVisitor, guestShop, guestPurchase, buildings, essentials, stegoEssentials, planBounds, habitatKeys, fixedSites, decor, parkGoals, placement, positionInPen, fixtures, isPlaceable, mapFootprint, placementError, canBuild, claimGoal, exploring, expedition, countDinos, newWorld, load, save, objective,
+  const api = { sites, deepAreas, speciesInfo, animalArea, riverFord, canWalkRiver, tourDuration, tourRevenue, tourStatus, startTour, herd, keeperWage, keeperCapacity, upkeepPeriod, bulkSize, bulkPrice, stockLimit, canBuyStock, buyStock, hireKeeper, releaseKeeper, keeperFor, assignKeeper, navigation, observations, stegoNotes, fernTrail, visitorRoute, guestRoute, visitorEntry, visitorPose, visitorWishes, rallySpot, stampDino, rallyTarget, rallyPrize, entry, parkRoads, nearestRoad, roadDistance, roadPrice, roadError, buildRoad, removeRoad, shops, canWalkVisitor, guestShop, guestPurchase, buildings, essentials, stegoEssentials, planBounds, habitatKeys, fixedSites, decor, parkGoals, placement, positionInPen, fixtures, isPlaceable, mapFootprint, placementError, canBuild, claimGoal, exploring, expedition, countDinos, newWorld, load, save, removeWorld, objective,
     interact, canInteract, between, unlocked, build, ready, admit, feed, advance };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.DinoWorld = api;

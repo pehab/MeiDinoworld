@@ -22,6 +22,7 @@ let slots, world, renderer, gameTime = 0, accumulator = 0, last = 0, lastEntitie
 let orbit = 0, pitch = 0, zoom = 1, angle = 3.14, drag, toastTimer;
 let sceneDirty = true, sceneKey = "", cameraDirty = true, panelMode = "", near = false, recovering = false;
 let contextLost = false, previousFrame = null, wasMoving = false, lastWildlife = null;
+let pendingDeletion = null;
 let shownHint = null, parkTab = "animals", animalChoice = "tric";
 const parkTabs = [
   ["build","▥","Bauen"],["animals","🦕","Tiere"],["visitors","👥","Besucher"],["explore","⌖","Erkunden"],["cash","€","Kasse"]
@@ -71,9 +72,38 @@ function renderMenu() {
       guest.addEventListener("click", () => selectWorld(slot, true));
       row.append(guest);
     }
+    const remove=document.createElement("button");
+    remove.type="button";
+    remove.className="world-remove icon-button";
+    remove.textContent="🗑";
+    remove.setAttribute("aria-label",slot.name+" löschen");
+    remove.addEventListener("click",()=>{
+      pendingDeletion=slot.id;
+      $("delete-error").textContent="";
+      $("delete-question").textContent="„"+slot.name+"“ und ihr Spielfortschritt werden endgültig gelöscht.";
+      $("delete-world").showModal();
+    });
+    row.append(remove);
     list.append(row);
   }
   $("world-name").placeholder = slots.worlds.length ? "Weitere Welt" : "z. B. Farnwald";
+}
+function confirmWorldDeletion(){
+  const revised=World.removeWorld(slots,pendingDeletion);
+  if(!revised)return;
+  const previous=slots;
+  slots=revised;
+  if(!persist()){
+    slots=previous;
+    $("delete-error").textContent=$("menu-error").textContent;
+    return;
+  }
+  pendingDeletion=null;
+  $("menu-error").textContent="";
+  $("delete-error").textContent="";
+  $("delete-world").close();
+  renderMenu();
+  ($("world-list").querySelector(".world-entry")??$("world-name")).focus();
 }
 function resetCamera() {
   shownHint = null;
@@ -145,6 +175,7 @@ function updateHud() {
   $("build-open").hidden = visit ? world.area !== "park" : Boolean(explorer());
   $("book-open").hidden = Boolean(visit);
   $("guest-bag").hidden = !visit;
+  if(!visit)$("rally-stamp").hidden=true;
   $("menu-open").textContent = visit ? "Besuch beenden" : "Welten";
   $("build-open").textContent = visit ? "Park gestalten" : world.buildings.gate ? "Park verwalten" : "Park bauen";
   const target = visit ? null : World.objective(world);
@@ -157,12 +188,40 @@ function updateHud() {
     $("show-hint").hidden = !target.hint;
   }
 }
+function placeOverlay(item,frame,x,y,z){
+  const m=frame.proj;
+  const w=m[3]*x+m[7]*y+m[11]*z+m[15];
+  if(w<=0){item.hidden=true;return;}
+  const sx=(m[0]*x+m[4]*y+m[8]*z+m[12])/w;
+  const sy=(m[1]*x+m[5]*y+m[9]*z+m[13])/w;
+  item.hidden=Math.abs(sx)>.94||Math.abs(sy)>.90;
+  if(!item.hidden){
+    item.style.left=(50+50*sx)+"%";
+    item.style.top=(50-50*sy)+"%";
+  }
+}
+function updateVisitorBubble(frame){
+  const bubble=$("visitor-bubble");
+  const guest=world&&!explorer()&&world.visitors.find(item=>item.reaction&&world.clock-item.entered<20);
+  const position=guest&&World.visitorPose(world,guest,gameTime);
+  if(!position){bubble.hidden=true;return;}
+  const {need,met}=guest.reaction,wish=World.visitorWishes[need];
+  const label=wish.icon+(met?" ✓":" ?");
+  if(bubble.textContent!==label)bubble.textContent=label;
+  placeOverlay(bubble,frame,position.x,2.4,position.z);
+}
 function updateObjective(frame) {
+  updateVisitorBubble(frame);
+  const marker=$("marker");
   if (visit) {
     const shop = World.guestShop(world, visit.position);
     $("interact").hidden = !shop;
     if (shop) $("interact").textContent = World.shops[shop].name;
-    $("marker").hidden = true;
+    const spot=World.rallySpot(world,visit.position,6);
+    $("rally-stamp").hidden=!(spot&&spot.distance<=1.95);
+    marker.textContent="🦕";
+    if(spot)placeOverlay(marker,frame,spot.x,.56,spot.z);
+    else marker.hidden=true;
     return;
   }
   const target = world && World.objective(world);
@@ -181,17 +240,12 @@ function updateObjective(frame) {
   const heading = Math.atan2((target.x-pos.x)*f.right[0]+(target.z-pos.z)*f.right[1],
     (target.x-pos.x)*f.front[0]+(target.z-pos.z)*f.front[1]);
   $("direction").style.transform = "rotate(" + heading + "rad)";
-  const scene = getScene();
-  const p = [target.x, groundHeight(scene,target.x,target.z,scene==="cave") + .28, target.z, 1];
-  const m = frame.proj;
-  const w = m[3] * p[0] + m[7] * p[1] + m[11] * p[2] + m[15];
-  const x = (m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12]) / w;
-  const y = (m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13]) / w;
-  const marker = $("marker");
-  marker.hidden = searching || w <= 0 || Math.abs(x) > .94 || Math.abs(y) > .90;
-  marker.style.left = (50 + 50 * x) + "%";
-  marker.style.top = (50 - 50 * y) + "%";
+  const scene=getScene();
+  marker.textContent="◆";
+  if(searching)marker.hidden=true;
+  else placeOverlay(marker,frame,target.x,groundHeight(scene,target.x,target.z,scene==="cave")+.28,target.z);
 }
+
 function notice(text) {
   if (!text) return;
   const item = $("notice");
@@ -434,11 +488,20 @@ function renderPanel() {
   target.replaceChildren();
   if (visit) {
     const shop = World.shops[panelMode];
-    $("panel-title").textContent = shop?.name ?? "Mitbringsel";
+    $("panel-title").textContent = shop?.name ?? "Besucherpass";
     if (!shop) {
-      const items = Object.entries(world.souvenirs);
-      if (!items.length) panelText(target, "Hier landen deine Einkäufe vom Souvenirstand.");
-      for (const [name, count] of items) panelText(target, count + " × " + name);
+      const count=Math.min(world.stamps.length,World.rallyTarget);
+      panelText(target,"Dino-Rallye · "+count+"/"+World.rallyTarget+" Stempel fürs Abzeichen");
+      panelText(target,"Besuche die Gehege und tippe am Zaun auf „Stempeln“.");
+      for(const [id,rule] of Object.entries(World.speciesInfo)){
+        if(!World.herd(world,id).admitted)continue;
+        const stamped=world.stamps.includes(id);
+        const reachable=World.guestRoute(world,id).length>0;
+        panelText(target,(stamped?"✓ ":reachable?"○ ":"– ")+rule.name+(stamped||reachable?"":" · Weg fehlt"));
+      }
+      const items=Object.entries(world.souvenirs);
+      if(items.length)panelText(target,"Mitbringsel");
+      for(const [name,count] of items)panelText(target,count+" × "+name);
       return;
     }
     panelText(target, visit.wallet + " € Spielgeld");
@@ -523,6 +586,16 @@ function renderVisitors(target) {
     panelText(target,"Baue zuerst den Parkeingang und verbinde ihn mit einem bewohnten Gehege.");
     return;
   }
+  if(world.feedback.length){
+    const misses=world.feedback.filter(item=>!item.met);
+    panelText(target,"Das sagen die letzten Besucher");
+    for(const [need,wish] of Object.entries(World.visitorWishes)){
+      const audience=world.feedback.filter(item=>item.need===need);
+      if(!audience.length)continue;
+      const missing=misses.filter(item=>item.need===need).length;
+      panelText(target,wish.icon+" "+wish.label+" · "+(missing?missing+" von "+audience.length+" wünschen sich "+(need==="bench"?"eine Bank":"einen Imbiss"):"Wunsch erfüllt"));
+    }
+  }else panelText(target,"Wenn Besucher unterwegs sind, siehst du hier ihre Wünsche.");
   if(world.iguano.admitted){
     const reason=World.tourStatus(world);
     const running=world.tours.started!==null;
@@ -557,7 +630,7 @@ function renderCash(target) {
   const ledger=document.createElement("dl");
   ledger.className="park-ledger";
   for(const [label,amount] of [["Kasse",world.cash],["Eintritt",world.income],["Verkaufsstände",world.shopIncome],
-    ["Führungen",world.tours.income],["Ausgaben für Futter",e.food],["Gehälter",e.wages],["Unterhalt",e.park]]){
+    ["Führungen",world.tours.income],["Trinkgeld",world.visitorTips],["Ausgaben für Futter",e.food],["Gehälter",e.wages],["Unterhalt",e.park]]){
     const name=document.createElement("dt"),value=document.createElement("dd");
     name.textContent=label;
     value.textContent=amount+" €";
@@ -833,6 +906,20 @@ function setupControls() {
     selectWorld(slot);
   });
   $("menu-open").addEventListener("click",showMenu);
+  $("delete-confirm").addEventListener("click",confirmWorldDeletion);
+  $("delete-cancel").addEventListener("click",()=>{
+    pendingDeletion=null;
+    $("delete-world").close();
+  });
+  $("delete-world").addEventListener("cancel",()=>{pendingDeletion=null;});
+  $("rally-stamp").addEventListener("click",()=>{
+    if(!visit||panel.open)return;
+    const result=World.stampDino(world,visit.position);
+    if(!result)return;
+    $("rally-stamp").hidden=true;
+    changed(result.prize?"Dino-Rallye geschafft! Dein Abzeichen ist im Besucherpass.":result.name+" gestempelt.");
+    cameraDirty=true;
+  });
   $("interact").addEventListener("click",interact);
   $("show-hint").addEventListener("click",()=>{
     shownHint=world&&World.objective(world)?.hint;

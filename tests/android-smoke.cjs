@@ -34,7 +34,7 @@ async function withPage(callback) {
     async function evaluate(expression) {
       const command=++sequence;
       return new Promise((resolve,reject)=>{
-        const timeout=setTimeout(()=>reject(new Error("WebView test command timed out")),420000);
+        const timeout=setTimeout(()=>reject(new Error("WebView test command timed out")),480000);
         function receive(event){
           const message=JSON.parse(event.data);
           if(message.id!==command)return;
@@ -64,7 +64,8 @@ async function main() {
     const park=saves.find(save=>save.name==="Farnwald");
     return saves.length===2 && park?.young===true && park.stego.young===true && park.souvenirs["Dino-Postkarte"]===1 && World.placement(park,"fence").width===18 && park.decorations.length===1 && park.roads.length===5 && park.ankylo.notes===3 && park.para.notes===3 &&
       park.iguano.admitted && park.tours.completed===1 && park.tours.income===24 &&
-      park.buildings.feedStore && park.staff[0]?.pens.length===2;
+      park.buildings.feedStore && park.staff[0]?.pens.length===2 && park.stamps.length===3 &&
+      park.souvenirs[World.rallyPrize]===1 && saves.every(save=>save.name!=="Löschprobe");
   })()`));
   if(!reopened)throw new Error("Android saves were lost after restarting the app");
 }

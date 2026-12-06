@@ -28,6 +28,15 @@
         <p id="menu-error" role="alert"></p>
       </div>
     </section>
+    <dialog id="delete-world" aria-labelledby="delete-title" aria-describedby="delete-question">
+      <h2 id="delete-title">Welt löschen?</h2>
+      <p id="delete-question"></p>
+      <p id="delete-error" role="alert"></p>
+      <div class="delete-actions">
+        <button id="delete-cancel" class="primary" type="button" autofocus>Abbrechen</button>
+        <button id="delete-confirm" type="button">Welt löschen</button>
+      </div>
+    </dialog>
     <section id="game" hidden>
       <header class="top">
         <div class="status glass">
@@ -51,7 +60,8 @@
       </div>
       <div id="actions">
         <button id="interact" class="primary" type="button" hidden></button>
-        <button id="guest-bag" class="glass" type="button" hidden>Mitbringsel</button>
+        <button id="guest-bag" class="glass" type="button" hidden>Besucherpass</button>
+        <button id="rally-stamp" class="primary" type="button" hidden>🦕 Stempeln</button>
         <button id="book-open" class="glass" type="button">Feldbuch</button>
         <button id="build-open" class="primary" type="button" hidden>Park bauen</button>
         <button id="zoom-in" class="glass icon-button" aria-label="Heranzoomen" type="button">＋</button>
@@ -62,6 +72,7 @@
         <div id="park-tabs" role="tablist" aria-label="Parkverwaltung" hidden></div>
         <div id="panel-content"></div>
       </dialog>
+      <div id="visitor-bubble" aria-hidden="true" hidden></div>
       <div id="marker" aria-hidden="true" hidden>◆</div>
     </section>
   </main>
