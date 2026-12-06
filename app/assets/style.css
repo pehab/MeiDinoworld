@@ -21,3 +21,19 @@ dialog{background:#1b291ef7;color:inherit;border:1px solid #9caa74;border-radius
 .plan-dimensions div{display:flex;align-items:center;gap:4px}
 .plan-dimensions strong{font-size:13px;white-space:nowrap}
 .plan-dimensions button{padding:5px 10px}
+
+#panel[open]{display:flex;flex-direction:column;overflow:hidden}
+#panel.park-dialog{height:min(78vh,560px);height:min(78dvh,560px)}
+#panel .panel-top,#park-tabs{flex-shrink:0}
+#panel-content{min-height:0;overflow:auto;overscroll-behavior:contain}
+#park-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:2px 2px 9px}
+#park-tabs button{-webkit-tap-highlight-color:transparent;padding:3px 1px 5px;line-height:1.14;font-size:clamp(.65rem,2.7vw,.86rem);min-width:0}
+#park-tabs button span{display:block;font-size:1.05rem;margin-bottom:3px}
+#park-tabs [aria-selected=true],.species-picker [aria-pressed=true]{color:var(--ink);background:var(--gold);font-weight:750}
+.species-picker{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
+.species-picker button{font-size:.84rem;padding:4px 8px}
+.keeper-assignment{display:flex;gap:8px;align-items:center;justify-content:space-between;margin:0 0 8px;font-size:.88rem}
+.keeper-assignment select{font:inherit;color:inherit;background:#344536;border:1px solid var(--border);border-radius:8px;min-height:44px;padding:4px;max-width:60%}
+.park-ledger{display:grid;grid-template-columns:1fr auto;gap:7px 12px;margin:0 0 12px;padding:10px;background:#283a2b;border-radius:8px}
+.park-ledger dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.park-ledger dt:first-child,.park-ledger dd:first-of-type{font-weight:750;color:var(--gold)}

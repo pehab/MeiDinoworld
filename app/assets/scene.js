@@ -399,7 +399,7 @@ function geometry(scene,world=null){
  const height=(x,z)=>groundHeight(scene,x,z,water,lake);
  const roads=park?DinoWorld.parkRoads(world):[];
  const clearRoad=(x,z)=>roads.length>0&&DinoWorld.nearestRoad({x,z},roads).distance<1.38;
- const buildings=park?["gate","snack","souvenir","deck","riverView"].map(key=>DinoWorld.placement(world,key)).filter(Boolean):[];
+ const buildings=park?["gate","snack","souvenir","deck","riverView","feedStore"].map(key=>DinoWorld.placement(world,key)).filter(Boolean):[];
  const freeOfBuildings=(x,z)=>buildings.some(p=>Math.abs(p.x-x)<2.05&&Math.abs(p.z-z)<1.65);
  const habitats=park?DinoWorld.habitatKeys.map(key=>DinoWorld.placement(world,key)).filter(Boolean):[];
  const soil=(x,z)=>{
@@ -472,6 +472,15 @@ function geometry(scene,world=null){
   }
   const deck=DinoWorld.placement(world,"deck");
   if(deck)pavilion(m,deck.x,deck.z);
+  const store=DinoWorld.placement(world,"feedStore");
+  if(store){
+   const {x,z}=store;
+   m.box(V(x,.72,z),V(2.65,1.42,1.90),rgb('806544'),2);
+   m.box(V(x,1.61,z),V(2.84,.23,2.1),rgb('577c60'),2);
+   m.box(V(x,.62,z+.97),V(.90,1.18,.08),rgb('574b32'),2);
+   m.box(V(x,1.37,z+1.01),V(.85,.33,.06),rgb('b8cb8c'),2);
+   for(const a of [-.90,.92])m.box(V(x+a,.23,z+.89),V(.48,.44,.47),rgb('b09158'),2);
+  }
   const platform=DinoWorld.placement(world,"riverView");
   if(platform){
    const {x,z}=platform;
@@ -762,6 +771,29 @@ function tourGroup(m,route,age){
  }
 }
 
+function workerGeometry(m,scene,world,time){
+ const pond=lakeShape(scene,world);
+ for(const worker of world.staff){
+  const trip=worker.trip;
+  if(!trip)continue;
+  const age=Math.max(0,time-trip.start),out=age<trip.seconds;
+  const progress=clamp(out?age/trip.seconds:2-age/trip.seconds,0,1);
+  const x=trip.from.x+(trip.to.x-trip.from.x)*progress;
+  const z=trip.from.z+(trip.to.z-trip.from.z)*progress;
+  const elevation=(x,z)=>Math.max(0,groundHeight(scene,x,z,world.buildings.water,pond));
+  const y=elevation(x,z);
+  const direction=Math.atan2(trip.to.x-trip.from.x,trip.to.z-trip.from.z)+(out?0:Math.PI);
+  const bearing=[Math.sin(direction),Math.cos(direction)];
+  crowdPerson(m,V(x,y,z),direction,'507448',1,time*9);
+  const cartX=x+bearing[0]*.63,cartZ=z+bearing[1]*.63,cartY=elevation(cartX,cartZ);
+  m.box(V(cartX,cartY+.32,cartZ),V(.52,.27,.68),wood,2,direction);
+  if(out)m.box(V(cartX,cartY+.53,cartZ),V(.41,.21,.53),rgb('819653'),1,direction);
+  for(const side of [-1,1]){
+   const wheel=V(cartX+bearing[1]*.29*side,cartY+.15,cartZ-bearing[0]*.29*side);
+   m.ell(wheel,V(.12,.14,.12),rgb('35372b'),2,7,5);
+  }
+ }
+}
 function movingGeometry(scene,world,time,rangerAngle,moving,visit=null){
  const m=new Mesh();
  if(!world)return new Float32Array();
@@ -776,6 +808,7 @@ function movingGeometry(scene,world,time,rangerAngle,moving,visit=null){
  }
  if(away)return new Float32Array(m.data);
  const routes=DinoWorld.navigation(world);
+ if(world.staff.length)workerGeometry(m,scene,world,time);
  if(world.iguano.admitted){
   const count=world.iguano.young?3:2, lake=lakeShape(scene,world);
   for(let i=0;i<count;i++){

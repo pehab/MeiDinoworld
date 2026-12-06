@@ -4,6 +4,8 @@ Ein offline spielbarer Dinopark für Android. Als Ranger findest du einen verbor
 
 Auf dem Parkplan platzierst du den Eingang, Wege, Gehege, Tieranlagen und Stände. Verbinde die Gehege mit dem Eingang, damit Besucher kommen und Eintritt zahlen. Über „Besuchen“ im Weltenmenü gehst du als Gast durch den Park und kaufst mit Spielgeld ein. Mit den Einnahmen kannst du Futter, Unterhalt, Pfleger und Expeditionsausrüstung bezahlen. Bei guter Versorgung bekommen die Tiere Nachwuchs. Iguanodons wechseln im Park zwischen Uferbecken, Futter und Schatten. Ein mit dem Eingang verbundener Ufer-Aussichtssteg ermöglicht bezahlte Führungen.
 
+Die Parkverwaltung hat Reiter für Bauen, Tiere, Besucher, Erkunden und Kasse. Ein Pfleger betreut bis zu zwei zugewiesene Gehege. Vom frei platzierten Futterlager aus liefert er den Vorrat mit dem Wagen. Ist der Vorrat leer, kauft er einzelne Portionen aus der Parkkasse.
+
 ## Spielen
 
 Veröffentlichte APKs findest du unter [GitHub Releases](https://github.com/pehab/MeiDinoworld/releases). Auf dem Gerät wird Android ab Version 8 mit einem aktuellen Android System WebView und WebGL 2 benötigt. Welten, Parkkasse und Tierpflege werden nur auf dem Gerät gespeichert. Die Schaltfläche „Nach Updates suchen“ fragt die neueste GitHub-Veröffentlichung ab und öffnet einen verfügbaren APK-Download im Browser.
