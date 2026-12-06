@@ -589,7 +589,9 @@ function renderParkPlan(container) {
       if(problem?.obstacle)rect(problem.obstacle,"#c64e4c66","#ffb5a7");
       pin(choice.start,"A",choice.active==="start");
       pin(choice.end,"B",choice.active==="end");
-    }else if(!removing&&choice.site){
+    }else if(removing&&choice.removeCursor){
+      pin(choice.removeCursor,"×",true);
+    }else if(choice.site){
       rect(World.mapFootprint(world,key,choice.site),error?"#c64e4c88":"#ffe39a77",error?"#ffb5a7":"#ffe39a");
       const previous=World.habitatKeys.includes(key)&&World.placement(world,key);
       if(previous){
@@ -642,14 +644,15 @@ function renderParkPlan(container) {
       choice[active]=rawValid&&World.roadError(world,snapped,other)?mark:snapped;
       if(advance&&active==="start")choice.active="end";
     }else if(removing){
+      choice.removeCursor=mark;
       const hit=World.nearestRoad(point,World.parkRoads(world));
       choice.roadIndex=hit&&hit.distance<=Math.min(2,14/viewport().scale)?hit.index:null;
     }else choice.site={...mark,...choice.shape};
     refresh();
   }
   function nudge(dx,dz){
-    const mark=focus();
-    if(mark)applyPoint({x:mark.x+dx*.5,z:mark.z+dz*.5});
+    const mark=(removing?choice.removeCursor:focus())??choice.center;
+    applyPoint({x:mark.x+dx*.5,z:mark.z+dz*.5});
   }
   function localPoint(event){
     const rect=map.getBoundingClientRect();
@@ -687,9 +690,14 @@ function renderParkPlan(container) {
   });
   map.addEventListener("keydown",event=>{
     const names={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]};
-    if(!names[event.key]||removing)return;
-    event.preventDefault();
-    nudge(...names[event.key]);
+    if(editing&&event.key==="Enter"&&choice.start&&choice.active==="start"){
+      event.preventDefault();
+      choice.active="end";
+      refresh();
+    }else if(names[event.key]){
+      event.preventDefault();
+      nudge(...names[event.key]);
+    }
   });
   map.addEventListener("wheel",event=>{
     event.preventDefault();

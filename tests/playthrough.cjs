@@ -111,6 +111,8 @@ async function playthrough() {
   check(id("park-tab-animals").getAttribute("aria-selected")==="true","New parks should open at the first habitat");
   choose("Gehege abgrenzen");
   document.querySelector('[aria-label="Breite erhöhen"]').click();
+  document.querySelector(".park-plan").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}));
+  check(planChoice.site,"Keyboard could not place the first marker");
   tapPlan({x:-11.5,z:-4});
   document.querySelector('[aria-label="Nach rechts um einen halben Meter"]').click();
   check(planChoice.site.x===-11,"Fence fine movement did not apply");
