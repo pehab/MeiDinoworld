@@ -170,14 +170,17 @@ function updateHud() {
   $("cash").setAttribute("aria-label", visit ? "Besucherguthaben" : "Parkkasse");
   $("guest-count").textContent = world.visitors.length + " Besucher";
   $("dino-count").textContent = World.countDinos(world) + " Dinos";
-  const remaining=world.tours.started===null?0:Math.max(1,World.tourDuration-(world.clock-world.tours.started));
+  const remaining=world.guided.started!==null?Math.max(1,World.guidedDuration-(world.clock-world.guided.started)):
+    world.tours.started===null?0:Math.max(1,World.tourDuration-(world.clock-world.tours.started));
   $("tour-progress").hidden=!remaining||Boolean(visit)||world.area!=="park";
   $("tour-progress").textContent=remaining?"Führung · "+remaining+" s":"";
   $("movement").hidden = !visit && !explorer();
-  $("build-open").hidden = visit ? world.area !== "park" : Boolean(explorer());
+  $("build-open").hidden = visit ? world.area !== "park"||Boolean(visit.train) : Boolean(explorer());
   $("book-open").hidden = Boolean(visit);
   $("guest-bag").hidden = !visit;
   $("binoculars").hidden=Boolean(visit)||!World.animalArea(world.area);
+  $("listen-open").hidden=Boolean(visit)||world.area!=="mist"||world.para.notes>0;
+  if(!visit)$("train-open").hidden=true;
   if(!visit){
     $("rally-stamp").hidden=true;
     $("photo-open").hidden=!World.wildPhotoSpecies(world);
@@ -220,6 +223,12 @@ function updateObjective(frame) {
   updateVisitorBubble(frame);
   const marker=$("marker");
   if (visit) {
+    $("train-open").hidden=Boolean(visit.train)||!World.railNear(world,visit.position);
+    $("train-open").disabled=visit.wallet<World.railFare;
+    if(visit.train){
+      $("interact").hidden=$("photo-open").hidden=$("rally-stamp").hidden=marker.hidden=true;
+      return;
+    }
     const shop = World.guestShop(world, visit.position);
     const gallery=!shop&&World.galleryNear(world,visit.position);
     $("interact").hidden = !shop&&!gallery;
@@ -264,7 +273,7 @@ function notice(text) {
   toastTimer = setTimeout(() => item.hidden = true, 4300);
 }
 function interact() {
-  if (!world || panel.open) return;
+  if (!world || panel.open || visit?.train) return;
   if (visit) {
     const key = World.guestShop(world, visit.position);
     if (key) openPanel(key);
@@ -293,7 +302,9 @@ function capturePhoto(scene,frame){
   const site=shot.source==="park"?World.placement(world,World.speciesInfo[shot.id].pen):null;
   if(shot.source==="park"&&!site)return;
   const river=scene==="river";
-  const target=site?V(site.x,.7,site.z):V(-1.5,.75,river?-2:-1.6);
+  const canopy=scene==="canopy"?canopyHerdPosition(world,gameTime):null;
+  const target=site?V(site.x,shot.id==="brachio"?1.5:.7,site.z):
+    canopy?V(canopy.x,1.6,canopy.z):V(-1.5,.75,river?-2:-1.6);
   const reach=site?Math.max(7,site.width*.53):8.6;
   const eye=add(target,V(reach*.71,reach*.48,reach));
   const image=document.createElement("canvas");
@@ -327,7 +338,7 @@ async function playDinoCall(id){
   try {
     soundContext??=new Audio();
     await soundContext.resume();
-    const voices={tric:[75,56],stego:[114,82],ankylo:[62,44],para:[235,104],iguano:[168,91]};
+    const voices={tric:[75,56],stego:[114,82],ankylo:[62,44],para:[235,104],iguano:[168,91],brachio:[121,58]};
     const [high,low]=voices[id],start=soundContext.currentTime;
     const tone=soundContext.createOscillator(),gain=soundContext.createGain();
     tone.type="triangle";
@@ -428,7 +439,7 @@ function renderParkPlan(container) {
       const site=World.placement(world,kind);
       if(site && kind!==key)drawRect(World.mapFootprint(world,kind,site),"#6b8d95","#d0ddd4");
     }
-    for(const [kind,title] of [["gate","Eingang"],["snack","Imbiss"],["souvenir","Souvenirs"],["deck","Aussicht"],["riverView","Ufersteg"],["feedStore","Futterlager"],["garden","Gärtnerei"]]){
+    for(const [kind,title] of [["gate","Eingang"],["snack","Imbiss"],["souvenir","Souvenirs"],["deck","Aussicht"],["riverView","Ufersteg"],["feedStore","Futterlager"],["garden","Gärtnerei"],["rangerStation","Ranger"],["railHome","Bahnhof"],["railStop","Haltestelle"]]){
       const site=World.placement(world,kind);
       if (site && kind!==key) {
         drawRect(site,"#b98553","#f4db9d");
@@ -697,14 +708,39 @@ function renderVisitors(target) {
         changed("Die Führung beginnt am Parkeingang.");
       });
   }
-  for(const key of ["snack","souvenir","deck","riverView"])renderBuilding(target,key);
+  for(const key of ["snack","souvenir","deck","riverView","rangerStation","railHome","railStop"])renderBuilding(target,key);
+  if(world.buildings.rangerStation){
+    const pins=world.guided.pins,running=world.guided.started!==null;
+    panelText(target,"Ranger-Rundgang · Wähle zwei oder drei Gehege der Reihe nach.");
+    for(const [id,rule] of Object.entries(World.speciesInfo)){
+      if(!World.herd(world,id).admitted)continue;
+      const order=pins.indexOf(id);
+      panelRow(target,(order<0?"○ ":order+1+" · ")+rule.name,
+        World.guestRoute(world,id).length?"Am Besuchernetz":"Weg zum Gehege fehlt",
+        !running&&(order>=0||pins.length<3),()=>{
+          if(World.toggleGuideStop(world,id))changed("Route gespeichert.");
+        });
+    }
+    panelRow(target,running?"Rundgang läuft":"Ranger-Rundgang starten",
+      World.guidedRoute(world).length?(18*pins.length)+" € pro Rundgang":"Station und mindestens zwei Gehege mit Wegen verbinden",
+      !running&&world.tours.started===null&&World.guidedRoute(world).length>0,()=>{
+        if(!World.startGuided(world))return;
+        panel.close();
+        lastEntities=-1;
+        changed("Der Rundgang startet an der Rangerstation.");
+      });
+  }
+  if(world.buildings.railHome){
+    panelText(target,World.railRoute(world).length?"🚂 Parkbahn fährt zwischen Bahnhof und Haltestelle.":"🚂 Bahnhof und Haltestelle ans Wegenetz anschließen.");
+  }
 }
 function renderExpeditions(target) {
   const expeditions=[
     [1,"Zurück zur Triceratops-Höhle","Bekannter Eingang und Farnwald",true],
     [2,"Expedition in die Basaltkammer","Suche hinter dem Farnwald nach Ankylosauriern",world.buildings.lamp],
     [3,"Expedition in die Nebelsenke","Folge dem Gang hinter der Basaltkammer",world.buildings.survey],
-    [4,"Spuren am Fluss suchen","Suche hinter dem Farnwald nach Fußspuren am Wasser",world.stego.notes===World.stegoNotes.length]
+    [4,"Spuren am Fluss suchen","Suche hinter dem Farnwald nach Fußspuren am Wasser",world.stego.notes===World.stegoNotes.length],
+    [5,"Hochpfad erkunden","Folge der Herde hinter der Nebelsenke",world.para.notes===World.speciesInfo.para.notes.length]
   ];
   for(const [depth,title,hint,enabled] of expeditions)if(enabled)panelRow(target,title,hint,true,()=>{
     if(!World.expedition(world,depth))return;
@@ -719,7 +755,7 @@ function renderCash(target) {
   const ledger=document.createElement("dl");
   ledger.className="park-ledger";
   for(const [label,amount] of [["Kasse",world.cash],["Eintritt",world.income],["Verkaufsstände",world.shopIncome],
-    ["Führungen",world.tours.income],["Trinkgeld",world.visitorTips],["Fotoaufträge",world.photoIncome],["Ausgaben für Futter",e.food],["Gehälter",e.wages],["Unterhalt",e.park]]){
+    ["Führungen",world.tours.income+world.guided.income],["Parkbahn",world.rail.income],["Trinkgeld",world.visitorTips],["Fotoaufträge",world.photoIncome],["Ausgaben für Futter",e.food],["Gehälter",e.wages],["Unterhalt",e.park]]){
     const name=document.createElement("dt"),value=document.createElement("dd");
     name.textContent=label;
     value.textContent=amount+" €";
@@ -863,6 +899,20 @@ function orientation() {
 }
 function move(seconds) {
   if ((!visit && !explorer()) || panel.open) return false;
+  if(visit?.train){
+    const {route,start}=visit.train;
+    const fraction=(gameTime-start)/World.railTime;
+    const at=World.routePosition(route,fraction);
+    visit.position={x:at.x,z:at.z};
+    if(fraction>=1){
+      const road=World.nearestRoad(at,World.navigation(world).active);
+      if(road)visit.position={x:road.x,z:road.z};
+      visit.train=null;
+      updateHud();
+      notice("Endstation erreicht.");
+    }
+    return true;
+  }
   const directions = new Set([...pressed, ...touch.values()]);
   const x = Number(directions.has("right")) - Number(directions.has("left"));
   const z = Number(directions.has("up")) - Number(directions.has("down"));
@@ -935,7 +985,7 @@ function tick(timestamp) {
     lastWildlife = wildlifeKey;
     cameraDirty = true;
   }
-  const animate = world && (moving || (!exploringAnimalArea && (world.visitors.length || parkAnimals || world.tours.started!==null || world.staff.length)) || lastEntities < 0);
+  const animate = world && (moving || scene==="canopy" || (!exploringAnimalArea && (world.visitors.length || parkAnimals || world.tours.started!==null || world.guided.started!==null || world.staff.length)) || lastEntities < 0);
   if (lastEntities < 0 || stopped || (animate && gameTime - lastEntities > (World.countDinos(world)>6?.19:.12))) {
     renderer.setEntities(movingGeometry(scene,world,gameTime,angle,moving,visit));
     lastEntities = gameTime;
@@ -1014,6 +1064,12 @@ function setupControls() {
     $("delete-world").close();
   });
   $("delete-world").addEventListener("cancel",()=>{pendingDeletion=null;});
+  $("listen-open").addEventListener("click",()=>playDinoCall("para"));
+  $("train-open").addEventListener("click",()=>{
+    if(!visit||panel.open||!World.boardTrain(world,visit,gameTime))return;
+    lastEntities=-1;
+    changed("Einsteigen! Die Parkbahn fährt los.");
+  });
   $("binoculars").addEventListener("click",()=>{
     if(!world||!World.animalArea(world.area)||visit)return;
     const closeup=zoom>.85;
@@ -1021,7 +1077,7 @@ function setupControls() {
     $("binoculars").setAttribute("aria-pressed",String(closeup));
   });
   $("photo-open").addEventListener("click",()=>{
-    if(!world||panel.open)return;
+    if(!world||panel.open||visit?.train)return;
     const id=visit?World.rallySpot(world,visit.position,1.95,true)?.species:World.wildPhotoSpecies(world);
     requestPhoto(id,visit?"park":"wild");
   });
@@ -1042,6 +1098,7 @@ function setupControls() {
   $("book-open").addEventListener("click",() => openPanel("book"));
   $("build-open").addEventListener("click",() => {
     if(visit){
+      if(visit.train)return;
       visit=null;
       resetCamera();
       updateHud();
