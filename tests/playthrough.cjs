@@ -241,6 +241,8 @@ async function playthrough() {
   place("feedStore",{x:-23,z:7});
   check(id("panel-title").textContent==="Pfleger und Futterlager","Futterlager placement did not return to staffing");
   choose("Futter auf Vorrat kaufen");
+  choose("Futtergärtnerei bauen");
+  place("garden",{x:-24,z:13});
   function assignFirst(){
     const pick=document.querySelector(".keeper-assignment select");
     check(pick,"Missing job assignment");
@@ -256,7 +258,8 @@ async function playthrough() {
   tap("panel-close");
   World.advance(world,46);
   gameTime=world.clock;
-  check(world.stock<World.bulkSize&&world.staff.length===1,"Keeper did not deliver stock");
+  check(world.stock<=World.bulkSize&&world.staff.length===1,"Keeper did not deliver stock");
+  check(world.garden.harvest===1,"Garden did not add its first portion");
   tap("build-open");
   tab("cash");
   check(document.querySelector(".park-ledger").textContent.includes("Gehälter"),"Cash breakdown is not visible");

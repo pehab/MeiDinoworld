@@ -64,7 +64,7 @@ async function main() {
     const park=saves.find(save=>save.name==="Farnwald");
     return saves.length===2 && park?.young===true && park.stego.young===true && park.souvenirs["Dino-Postkarte"]===1 && World.placement(park,"fence").width===18 && park.decorations.length===1 && park.roads.length===5 && park.ankylo.notes===3 && park.para.notes===3 &&
       park.iguano.admitted && park.tours.completed===1 && park.tours.income===24 &&
-      park.buildings.feedStore && park.staff[0]?.pens.length===2 && park.stamps.length===3 &&
+      park.buildings.feedStore && park.garden.harvest>0 && park.staff[0]?.pens.length===2 && park.stamps.length===3 &&
       park.photos.tric.wild.startsWith("data:image/jpeg")&&park.photos.tric.park.startsWith("data:image/jpeg")&&
       park.photoIncome===World.photoPayment&&park.souvenirs["Triceratops-Fotokarte"]===1&&park.souvenirs[World.rallyPrize]===1 && saves.every(save=>save.name!=="Löschprobe");
   })()`));

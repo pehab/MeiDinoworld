@@ -73,6 +73,7 @@
     water: { title: "Wasserstelle anlegen", cost: 65, icon: "◆", text: "Ein flaches Becken zum Trinken" },
     food: { title: "Futterplätze bauen", cost: 50, icon: "✿", text: "Blätter an zwei getrennten Plätzen" },
     refuge: { title: "Rückzugsort einrichten", cost: 70, icon: "▲", text: "Gehölz und ein geschützter Nestplatz" },
+    garden:{title:"Futtergärtnerei bauen",cost:150,icon:"🌱",text:"Zieht Pflanzen für das Futterlager"},
     feedStore:{title:"Futterlager bauen",cost:85,icon:"▣",text:"Futter im Vorrat kaufen und Pflegerwege verkürzen"},
     gate: { title: "Parkeingang bauen", cost: 65, icon: "⌂", text: "Wähle, wo die Besucher ankommen" },
     stegoFence: { title: "Stegosaurus-Gehege bauen", cost: 100, icon: "▥", text: "Eigenes Gehege für die Stegosaurus-Familie" },
@@ -103,6 +104,7 @@
   const fixedSites = {
     gate:{...visitorEntry},
     feedStore:{x:-25,z:15},
+    garden:{x:-18,z:15},
     fence:{x:0,z:-2.25,width:24,depth:15.5},
     stegoFence:{x:20.5,z:-1.25,width:13,depth:13.5},
     ankyloFence:{x:-18,z:-12,width:16,depth:12},
@@ -171,6 +173,7 @@
   const bulkSize=3;
   const bulkPrice=54;
   const stockLimit=9;
+  const growthTime=34;
   const baseTicketPrice=8;
   const tourDuration=22;
   const tourRevenue=24;
@@ -202,7 +205,7 @@
   function newWorld(id, name) {
     return {
       id, name, discovered: 0, notes: 0, area: "park", ranger: start(), caveRanger: caveStart(),
-      stego: newStego(), ankylo:newStego(),para:newStego(),iguano:newStego(),tours:newTours(),explorationTarget:1,staff:[],stock:0,expenses:{food:0,wages:0,park:0}, cash: 410, buildings: {}, layout: {}, roads: [], decorations: [], rewards: {}, admitted: false, young: false, feed: 0, care: 0,
+      stego: newStego(), ankylo:newStego(),para:newStego(),iguano:newStego(),tours:newTours(),explorationTarget:1,staff:[],stock:0,garden:{next:0,harvest:0},expenses:{food:0,wages:0,park:0}, cash: 410, buildings: {}, layout: {}, roads: [], decorations: [], rewards: {}, admitted: false, young: false, feed: 0, care: 0,
       visitors: [], admittedVisitors: 0, income: 0, shopIncome: 0, visitorTips:0, feedback:[], stamps:[], photos:{}, photoJobs:{}, photoIncome:0, souvenirs: {}, clock: 0, nextVisit: 1
     };
   }
@@ -243,6 +246,7 @@
         .map((id,index)=>({id:index+1,pens:[id],nextPay:world.clock+upkeepPeriod,trip:null}));
       delete world.keepers;
       world.stock ??= 0;
+      world.garden ??= {next:world.clock+growthTime,harvest:0};
       world.expenses ??= {food:0,wages:0,park:0};
       if (!Array.isArray(world.roads)) {
         const roads=world.buildings.gate ? segments(visitorRoute) : [];
@@ -406,6 +410,7 @@
       if(speciesInfo[id].needs.includes(key))return herd(world,id).notes===speciesInfo[id].notes.length;
     }
     if (key === "gate") return world.admitted;
+    if(key==="garden")return Boolean(world.buildings.feedStore);
     return (key === "deck" || key==="feedStore" || Object.hasOwn(shops, key)) && Boolean(world.buildings.gate);
   }
   function placement(world, key) {
@@ -669,6 +674,7 @@
       const saved=parent?{u:(site.x-parent.x)/parent.width,v:(site.z-parent.z)/parent.depth}:{...site};
       world.layout={...world.layout,[key]:saved};
     }
+    if(key==="garden"&&!world.buildings.garden)world.garden.next=world.clock+growthTime;
     world.buildings[key] = true;
     if (key === "gate") world.nextVisit = world.clock + 1;
     return true;
@@ -819,10 +825,16 @@
     if(prize)world.souvenirs[rallyPrize]=1;
     return {name:speciesInfo[spot.species].name,prize};
   }
+  function visitorTravelAge(visitor,age) {
+    return age-(visitor.stop?Math.min(3,Math.max(0,age-visitor.stop.age)):0);
+  }
   function visitorPose(world,visitor,time){
     const route=navigation(world).routes[visitor.species??(visitor.stego?"stego":"tric")];
     if(!route||route.length<2)return null;
-    const age=Math.max(0,time-visitor.entered),progress=age/25*(route.length-1);
+    const age=Math.max(0,time-visitor.entered),progress=visitorTravelAge(visitor,age)/25*(route.length-1);
+    const stop=visitor.stop;
+    if(stop&&age>=stop.age&&age<stop.age+3)
+      return {x:stop.x,z:stop.z,heading:Math.PI,age,seated:stop.kind==="bench",stopped:true};
     const index=Math.min(route.length-2,Math.floor(progress)),t=Math.min(1,progress-index);
     const a=route[index],b=route[index+1],lane=(visitor.id%3-1)*.52;
     return {x:a[0]+(b[0]-a[0])*t,z:a[1]+(b[1]-a[1])*t+lane,
@@ -908,8 +920,18 @@
     const net=navigation(world);
     const open=Object.keys(speciesInfo).filter(id=>herd(world,id).admitted&&net.routes[id]);
     const benches=world.decorations.filter(item=>item.kind==="bench");
-    const hasBench=Object.fromEntries(Object.entries(net.routes).map(([id,route])=>
-      [id,benches.some(bench=>nearestRoad(bench,segments(route))?.distance<=2.9)]));
+    const stopsFor=(props,route,maxDistance)=>{
+      const list=segments(route);
+      for(const prop of props){
+        const access=prop&&nearestRoad(prop,list);
+        if(access&&access.distance<=maxDistance)
+          return {x:prop.x,z:prop.z,age:Math.max(1,Math.min(24,Math.round(25*(access.index+access.t)/(route.length-1))))};
+      }
+      return null;
+    };
+    const snackStop=placement(world,"snack");
+    const comfort=Object.fromEntries(Object.entries(net.routes).map(([id,route])=>
+      [id,{bench:stopsFor(benches,route,2.9),snack:stopsFor([snackStop],route,3.35)}]));
     const purchaseTimes=Object.fromEntries(Object.entries(net.routes).map(([id,route])=>[id,["snack","souvenir"].map(key=>{
       const site=placement(world,key), access=site&&nearestRoad(site,segments(route));
       return access&&access.distance<=3.35 ? Math.max(1,Math.min(24,Math.round(25*(access.index+access.t)/(route.length-1)))) : -1;
@@ -929,6 +951,12 @@
         }
       }
       if(world.clock%upkeepPeriod===0)payCosts(world,events);
+      if(world.buildings.garden&&world.clock>=world.garden.next&&world.stock<stockLimit){
+        world.stock++;
+        world.garden.harvest++;
+        world.garden.next=world.clock+growthTime;
+        if(world.garden.harvest===1)events.push("Die Gärtnerei hat die erste Portion fürs Futterlager geerntet.");
+      }
       if(world.staff.length)advanceStaff(world,events);
       if(world.tours.started!==null){
         const blocked=tourStatus(world);
@@ -946,10 +974,12 @@
       for(const visitor of world.visitors){
         const id=visitor.species??(visitor.stego?"stego":"tric");
         const [snack,souvenir]=purchaseTimes[id]??[];
-        const age=world.clock-visitor.entered;
+        const age=world.clock-visitor.entered,travelAge=visitorTravelAge(visitor,age);
+        const need=Math.floor(visitor.id/3)%2===0?"bench":"snack";
+        const stop=comfort[id]?.[need];
+        if(!visitor.stop&&stop&&travelAge===stop.age)visitor.stop={...stop,kind:need};
         if(age===15&&net.routes[id]){
-          const need=Math.floor(visitor.id/3)%2===0?"bench":"snack";
-          const met=need==="bench"?hasBench[id]:snack>0;
+          const met=Boolean(stop);
           visitor.reaction={need,met};
           world.feedback.push(visitor.reaction);
           if(world.feedback.length>12)world.feedback.shift();
@@ -959,12 +989,12 @@
           }
         }
         let sale=0;
-        if(age===snack&&visitor.id%2===0&&!visitor.boughtSnack){visitor.boughtSnack=true;sale+=4;}
-        if(age===souvenir&&visitor.id%3===0&&!visitor.boughtSouvenir){visitor.boughtSouvenir=true;sale+=8;}
+        if(travelAge===snack&&visitor.id%2===0&&!visitor.boughtSnack){visitor.boughtSnack=true;sale+=4;}
+        if(travelAge===souvenir&&visitor.id%3===0&&!visitor.boughtSouvenir){visitor.boughtSouvenir=true;sale+=8;}
         world.shopIncome+=sale;
         world.cash+=sale;
       }
-      world.visitors=world.visitors.filter(v=>world.clock-v.entered<25);
+      world.visitors=world.visitors.filter(v=>world.clock-v.entered<(v.stop?28:25));
       if(world.buildings.gate&&open.length&&world.clock>=world.nextVisit){
         world.nextVisit=world.clock+Math.max(1,4-open.length);
         if(world.visitors.length<8+3*open.length+(world.buildings.deck?3:0)){
@@ -979,7 +1009,7 @@
     }
     return [...new Set(events)];
   }
-  const api = { sites, deepAreas, speciesInfo, animalArea, riverFord, canWalkRiver, tourDuration, tourRevenue, tourStatus, startTour, herd, keeperWage, keeperCapacity, upkeepPeriod, bulkSize, bulkPrice, stockLimit, canBuyStock, buyStock, hireKeeper, releaseKeeper, keeperFor, assignKeeper, navigation, observations, stegoNotes, fernTrail, visitorRoute, guestRoute, visitorEntry, visitorPose, visitorWishes, rallySpot, stampDino, wildPhotoSpecies, savePhoto, galleryNear, shopItems, claimPhotoJob, photoPayment, rallyTarget, rallyPrize, entry, parkRoads, nearestRoad, roadDistance, roadPrice, roadError, buildRoad, removeRoad, shops, canWalkVisitor, guestShop, guestPurchase, buildings, essentials, stegoEssentials, planBounds, habitatKeys, fixedSites, decor, parkGoals, placement, positionInPen, fixtures, isPlaceable, mapFootprint, placementError, canBuild, claimGoal, exploring, expedition, countDinos, newWorld, load, save, removeWorld, objective,
+  const api = { sites, deepAreas, speciesInfo, animalArea, riverFord, canWalkRiver, tourDuration, tourRevenue, tourStatus, startTour, herd, keeperWage, keeperCapacity, upkeepPeriod, bulkSize, bulkPrice, stockLimit, growthTime, canBuyStock, buyStock, hireKeeper, releaseKeeper, keeperFor, assignKeeper, navigation, observations, stegoNotes, fernTrail, visitorRoute, guestRoute, visitorEntry, visitorPose, visitorWishes, rallySpot, stampDino, wildPhotoSpecies, savePhoto, galleryNear, shopItems, claimPhotoJob, photoPayment, rallyTarget, rallyPrize, entry, parkRoads, nearestRoad, roadDistance, roadPrice, roadError, buildRoad, removeRoad, shops, canWalkVisitor, guestShop, guestPurchase, buildings, essentials, stegoEssentials, planBounds, habitatKeys, fixedSites, decor, parkGoals, placement, positionInPen, fixtures, isPlaceable, mapFootprint, placementError, canBuild, claimGoal, exploring, expedition, countDinos, newWorld, load, save, removeWorld, objective,
     interact, canInteract, between, unlocked, build, ready, admit, feed, advance };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.DinoWorld = api;
