@@ -373,180 +373,363 @@ function panelText(container, text) {
   paragraph.textContent = text;
   container.append(paragraph);
 }
+function parkPlanViewport(width,height,center,zoom) {
+  const b=World.planBounds;
+  const scale=Math.min(width/(b.right-b.left),height/(b.bottom-b.top))*zoom;
+  const left=center.x-width/(2*scale),top=center.z-height/(2*scale);
+  return {scale,x:value=>(value-left)*scale,z:value=>(value-top)*scale,
+    point:(x,z)=>({x:left+x/scale,z:top+z/scale})};
+}
+
 function beginPlacement(key) {
-  const shape = World.habitatKeys.includes(key) ? {width:16,depth:12} : {};
   const old=World.placement(world,key);
-  planChoice={key,returnTo:panelMode,site:old?{...old}:null,shape:old?.width?{width:old.width,depth:old.depth}:shape};
+  const parent=World.placement(world,World.fixtures[key]?.pen);
+  const bounds=World.planBounds;
+  const center=parent??{x:(bounds.left+bounds.right)/2,z:(bounds.top+bounds.bottom)/2};
+  planChoice={key,returnTo:panelMode,site:old?{...old}:null,shape:old?.width?{width:old.width,depth:old.depth}:
+    World.habitatKeys.includes(key)?{width:16,depth:12}:{},center:{x:center.x,z:center.z},zoom:parent?2.45:1,active:"start"};
   panelMode="layout";
   renderPanel();
-  $("panel-content").scrollTop=0;
 }
 
 function renderParkPlan(container) {
-  const {key}=planChoice, bounds=World.planBounds;
+  const choice=planChoice,{key}=choice,bounds=World.planBounds;
   const item=World.buildings[key]??World.decor[key];
-  const editingRoad=key==="road", removingRoad=key==="removeRoad";
-  $("panel-title").textContent=editingRoad?"Weg bauen":removingRoad?"Weg entfernen":item.title;
-  panelText(container,editingRoad?"Tippe auf Start und Ende. Kreuzungen verbinden Wege miteinander." :
-    removingRoad?"Tippe auf den Wegabschnitt, den du entfernen möchtest." :
-    World.habitatKeys.includes(key) ? "Wähle Standort, Breite und Tiefe auf der Parkfläche." :
-    World.fixtures[key] ? "Wähle einen freien Platz innerhalb des Geheges." : key==="riverView" ?
-      "Setze den Steg neben das Iguanodon-Gehege und verbinde ihn mit dem Parkeingang." :
-      "Wähle einen freien Standort. Besucher erreichen Stände über verbundene Wege.");
+  const editing=key==="road",removing=key==="removeRoad";
+  $("panel-title").textContent=editing?"Wege bauen":removing?"Weg entfernen":item.title;
+
+  const area=document.createElement("div"),toolbar=document.createElement("div");
+  const tools=document.createElement("div"),options=document.createElement("div");
+  area.className="plan-area";
+  toolbar.className="plan-toolbar";
+  tools.className="plan-tools";
+  options.className="plan-options";
+  tools.append(options);
+  container.append(area,tools);
   const map=document.createElement("canvas");
   map.className="park-plan";
-  map.width=600;
-  map.height=400;
   map.tabIndex=0;
-  map.setAttribute("aria-label","Parkplan, Standort mit Tippen oder Pfeiltasten wählen");
-  container.append(map);
+  map.setAttribute("aria-label","Parkplan. Tippe auf die Karte oder setze die Markierung mit den Pfeiltasten.");
+  area.append(toolbar,map);
   const ctx=map.getContext("2d");
-  const x=value=>(value-bounds.left)/(bounds.right-bounds.left)*map.width;
-  const z=value=>(value-bounds.top)/(bounds.bottom-bounds.top)*map.height;
-  const drawRect=(site,fill,line)=>{
-    const w=site.width??2.6,d=site.depth??1.8;
-    const px=x(site.x-w/2),pz=z(site.z-d/2),pw=x(site.x+w/2)-px,pd=z(site.z+d/2)-pz;
-    ctx.fillStyle=fill;ctx.fillRect(px,pz,pw,pd);
-    ctx.strokeStyle=line;ctx.lineWidth=2;ctx.strokeRect(px,pz,pw,pd);
+  const button=(target,label,action,name=label)=>{
+    const control=document.createElement("button");
+    control.type="button";
+    control.textContent=label;
+    if(name!==label){control.setAttribute("aria-label",name);control.title=name;}
+    control.addEventListener("click",action);
+    target.append(control);
+    return control;
   };
-  const path=(nodes,color,width)=>{
-    ctx.beginPath();
-    for(const [i,p] of nodes.entries())i?ctx.lineTo(x(p[0]),z(p[1])):ctx.moveTo(x(p[0]),z(p[1]));
-    ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineJoin="round";ctx.lineCap="round";ctx.stroke();
-  };
-  const label=(title,p,color="#fff4d1")=>{
-    ctx.font="bold 14px system-ui";
-    ctx.textAlign="center";
-    ctx.fillStyle=color;
-    ctx.fillText(title,x(p.x),z(p.z));
-  };
-  const redraw=()=>{
-    ctx.fillStyle="#446746";ctx.fillRect(0,0,map.width,map.height);
-    ctx.strokeStyle="#65826b";ctx.lineWidth=1;ctx.beginPath();
-    for(let i=bounds.left;i<=bounds.right;i+=2){ctx.moveTo(x(i),0);ctx.lineTo(x(i),map.height);}
-    for(let i=bounds.top;i<=bounds.bottom;i+=2){ctx.moveTo(0,z(i));ctx.lineTo(map.width,z(i));}
-    ctx.stroke();
+  const fullCenter={x:(bounds.left+bounds.right)/2,z:(bounds.top+bounds.bottom)/2};
+  function zoomTo(zoom,where) {
+    choice.zoom=clamp(zoom,1,5);
+    choice.center=choice.zoom===1?{...fullCenter}:{
+      x:clamp(where.x,bounds.left,bounds.right),z:clamp(where.z,bounds.top,bounds.bottom)
+    };
+    refresh();
+  }
+  const focus=()=>editing?choice[choice.active]:choice.site;
+  const zoomIn=button(toolbar,"＋",()=>zoomTo(choice.zoom*1.5,focus()??choice.center),"Parkplan vergrößern");
+  const zoomOut=button(toolbar,"−",()=>zoomTo(choice.zoom/1.5,focus()??choice.center),"Parkplan verkleinern");
+  button(toolbar,"Übersicht",()=>zoomTo(1,fullCenter));
+  const scaleText=document.createElement("span");
+  toolbar.append(scaleText);
+
+  const help=document.createElement("p");
+  help.className="panel-info";
+  help.textContent=editing?"Tippe auf Start und Ziel. In der Nähe rastet der Weg ein.":
+    removing?"Tippe auf den Wegabschnitt, den du entfernen möchtest.":"Tippe auf die Fläche für die Vorschau.";
+  options.append(help);
+  const modes=document.createElement("div");
+  modes.className="plan-buttons";
+  if(editing)options.append(modes);
+  const startButton=editing?button(modes,"Start",()=>{choice.active="start";refresh();}):null;
+  const endButton=editing?button(modes,"Ziel",()=>{choice.active="end";refresh();}):null;
+  if(editing&&World.placement(world,"gate"))button(modes,"Eingang",()=>{
+    choice.start=World.entry(world);
+    choice.end=null;
+    choice.active="end";
+    refresh();
+  },"Ab Eingang");
+  const reset=editing?button(modes,"Neu",()=>{
+    choice.start=choice.end=null;
+    choice.active="start";
+    refresh();
+  },"Neue Strecke"):null;
+  const status=document.createElement("p");
+  status.className="plan-status";
+  status.setAttribute("aria-live","polite");
+  options.append(status);
+
+  const move=document.createElement("div");
+  move.className="plan-buttons plan-move";
+  if(!removing)options.append(move);
+  const pads=[];
+  const directions=[["↑",0,-1,"Nach oben"],["←",-1,0,"Nach links"],["↓",0,1,"Nach unten"],["→",1,0,"Nach rechts"]];
+  if(!removing)for(const [symbol,dx,dz,title] of directions)
+    pads.push(button(move,symbol,()=>nudge(dx,dz),title+" um einen halben Meter"));
+  const dimensions=document.createElement("div");
+  dimensions.className="plan-dimensions";
+  if(World.habitatKeys.includes(key))options.append(dimensions);
+  if(World.habitatKeys.includes(key))for(const [axis,title,min,max] of [["width","Breite",12,24],["depth","Tiefe",10,20]]){
+    const row=document.createElement("div"),size=document.createElement("strong");
+    const show=()=>size.textContent=title+" "+choice.shape[axis]+" m";
+    const adjust=delta=>{
+      choice.shape[axis]=clamp(choice.shape[axis]+delta,min,max);
+      if(choice.site)choice.site[axis]=choice.shape[axis];
+      show();
+      refresh();
+    };
+    button(row,"−",()=>adjust(-2),title+" verringern");
+    row.append(size);
+    button(row,"+",()=>adjust(2),title+" erhöhen");
+    show();
+    dimensions.append(row);
+  }
+
+  const actions=document.createElement("div");
+  actions.className="plan-buttons plan-commit";
+  tools.append(actions);
+  const confirm=button(actions,"",commit);
+  confirm.className="primary";
+  const undo=editing?button(actions,"Letzten Weg rückgängig",()=>{
+    const last=choice.lastRoad;
+    if(!last||!World.removeRoad(world,last.index))return;
+    world.cash+=last.cost;
+    choice.start=last.start;
+    choice.end=last.end;
+    choice.active="end";
+    choice.lastRoad=null;
+    sceneDirty=true;
+    persist();
+    updateHud();
+    refresh();
+  }):null;
+  button(actions,editing?"Fertig":"Zurück",()=>{
+    panelMode=choice.returnTo;
+    renderPanel();
+  });
+
+  function viewport() {
+    return parkPlanViewport(map.clientWidth||1,map.clientHeight||1,choice.center,choice.zoom);
+  }
+  function draw(problem,error) {
+    const width=map.clientWidth,height=map.clientHeight;
+    if(!width||!height)return;
+    const pixelRatio=Math.min(2,window.devicePixelRatio||1);
+    const w=Math.round(width*pixelRatio),h=Math.round(height*pixelRatio);
+    if(map.width!==w||map.height!==h){map.width=w;map.height=h;}
+    ctx.setTransform(w/width,0,0,h/height,0,0);
+    const {x,z,scale}=viewport();
+    const rect=(site,fill,line)=>{
+      const w=site.width??2.6,d=site.depth??1.8;
+      const left=x(site.x-w/2),top=z(site.z-d/2);
+      ctx.fillStyle=fill;ctx.fillRect(left,top,w*scale,d*scale);
+      ctx.strokeStyle=line;ctx.lineWidth=1.5;ctx.strokeRect(left,top,w*scale,d*scale);
+    };
+    const stroke=(points,color,width)=>{
+      ctx.beginPath();
+      points.forEach(([a,b],i)=>i?ctx.lineTo(x(a),z(b)):ctx.moveTo(x(a),z(b)));
+      ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineCap="round";ctx.lineJoin="round";ctx.stroke();
+    };
+    const text=(title,a,b,ink="#fff7d9")=>{
+      const px=x(a),py=z(b);
+      ctx.font="700 12px system-ui";ctx.textAlign="center";ctx.textBaseline="middle";
+      ctx.lineWidth=3;ctx.strokeStyle="#263b2e";ctx.strokeText(title,px,py);
+      ctx.fillStyle=ink;ctx.fillText(title,px,py);
+    };
+    const pin=(point,tag,selected)=>{
+      if(!point)return;
+      const px=x(point.x),py=z(point.z);
+      ctx.beginPath();ctx.arc(px,py,selected?9:7,0,2*Math.PI);
+      ctx.fillStyle=selected?"#ffe09a":"#f8f2d9";ctx.fill();
+      ctx.strokeStyle="#24352a";ctx.lineWidth=2;ctx.stroke();
+      ctx.font="700 11px system-ui";ctx.fillStyle="#202e27";
+      ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(tag,px,py);
+    };
+    ctx.fillStyle="#202f28";ctx.fillRect(0,0,width,height);
+    ctx.fillStyle="#45674d";
+    ctx.fillRect(x(bounds.left),z(bounds.top),(bounds.right-bounds.left)*scale,(bounds.bottom-bounds.top)*scale);
+    const grid=choice.zoom>=2?1:2;
+    for(let a=bounds.left;a<=bounds.right;a+=grid)stroke([[a,bounds.top],[a,bounds.bottom]],"#ffffff1d",1);
+    for(let b=bounds.top;b<=bounds.bottom;b+=grid)stroke([[bounds.left,b],[bounds.right,b]],"#ffffff1d",1);
     for(const [index,road] of World.parkRoads(world).entries()){
-      path(road,removingRoad&&index===planChoice.roadIndex?"#ffab9d":"#b39065",17);
+      stroke(road,removing&&index===choice.roadIndex?"#ffaaa2":"#c29972",2.2*scale);
+      if(editing)for(const [a,b] of road){
+        ctx.beginPath();ctx.arc(x(a),z(b),Math.max(2,Math.min(4,scale*.37)),0,2*Math.PI);
+        ctx.fillStyle="#f1d0a6";ctx.fill();
+      }
     }
-    for(const kind of World.habitatKeys){
-      const site=World.placement(world,kind);
-      if(!site||kind===key)continue;
-      drawRect(site,kind==="fence"?"#638f76":"#87734c","#d7ddac");
-      label(Object.values(World.speciesInfo).find(rule=>rule.pen===kind).name,site);
+    for(const [id,rule] of Object.entries(World.speciesInfo)){
+      const site=World.placement(world,rule.pen);
+      if(!site||rule.pen===key)continue;
+      rect(site,id==="tric"?"#638f76":"#87734c","#d7ddac");
+      text(rule.name,site.x,site.z);
     }
     for(const kind of Object.keys(World.fixtures)){
       const site=World.placement(world,kind);
-      if(site && kind!==key)drawRect(World.mapFootprint(world,kind,site),"#6b8d95","#d0ddd4");
+      if(site&&kind!==key&&World.fixtures[kind].pen!==key)rect(World.mapFootprint(world,kind,site),"#6b8d95","#d0ddd4");
     }
-    for(const [kind,title] of [["gate","Eingang"],["snack","Imbiss"],["souvenir","Souvenirs"],["deck","Aussicht"],["riverView","Ufersteg"],["feedStore","Futterlager"],["garden","Gärtnerei"],["rangerStation","Ranger"],["railHome","Bahnhof"],["railStop","Haltestelle"]]){
+    for(const [kind,name] of [["gate","Eingang"],["snack","Imbiss"],["souvenir","Souvenirs"],["deck","Aussicht"],
+      ["riverView","Ufersteg"],["feedStore","Lager"],["garden","Gärtnerei"],["rangerStation","Ranger"],["railHome","Bahnhof"],["railStop","Haltestelle"]]){
       const site=World.placement(world,kind);
-      if (site && kind!==key) {
-        drawRect(site,"#b98553","#f4db9d");
-        label(title,{x:site.x,z:site.z+2.35});
+      if(site&&kind!==key){
+        rect(site,"#b98553","#f4db9d");
+        text(name,site.x,site.z+1.85);
       }
     }
-    for(const item of world.decorations)drawRect({...item,width:1.55,depth:1.2},"#789b59","#d1dca6");
+    for(const site of world.decorations)rect({...site,width:1.55,depth:1.2},"#789b59","#d1dca6");
     const cave=World.sites[2];
-    drawRect({...cave,width:4,depth:4},"#57635b","#abb9ab");
-    label("Höhle",{x:cave.x,z:cave.z-2.7});
-    if(editingRoad&&planChoice.start){
-      const {start,end}=planChoice;
-      if(end)path([[start.x,start.z],[end.x,end.z]],World.roadError(world,start,end)?"#ffaaa2":"#ffe39a",17);
-      else drawRect({...start,width:.8,depth:.8},"#e7c772aa","#ffe39a");
-    }
-    if(!editingRoad&&!removingRoad&&planChoice.site){
-      const invalid=World.placementError(world,key,planChoice.site);
-      drawRect(World.mapFootprint(world,key,planChoice.site),invalid?"#9e4946bb":"#e7c772aa",invalid?"#ffb0a7":"#ffe39a");
-    }
-  };
-  const dimensions=document.createElement("div");
-  dimensions.className="plan-dimensions";
-  container.append(dimensions);
-  const status=document.createElement("p");
-  status.className="panel-info";
-  status.setAttribute("aria-live","polite");
-  container.append(status);
-  const confirm=document.createElement("button");
-  confirm.type="button";
-  confirm.className="primary";
-  confirm.textContent=removingRoad?"Abschnitt entfernen":editingRoad?"Weg bauen":
-    World.placement(world,key)?"Hierhin verschieben":"Hier bauen · "+item.cost+" €";
-  const back=document.createElement("button");
-  back.type="button";
-  back.textContent="Zurück";
-  const actions=document.createElement("div");
-  actions.className="plan-dimensions";
-  actions.append(confirm,back);
-  container.append(actions);
-  const refresh=()=>{
-    const error=editingRoad?World.roadError(world,planChoice.start,planChoice.end):
-      removingRoad?(planChoice.roadIndex==null?"Wähle einen Wegabschnitt.":""):World.placementError(world,key,planChoice.site);
-    status.textContent=error || (removingRoad?"Der Abschnitt wird entfernt.":"Dieser Bauplatz ist frei.");
-    if(editingRoad&&!error)confirm.textContent="Weg bauen · "+World.roadPrice(world,planChoice.start,planChoice.end)+" €";
-    confirm.disabled=Boolean(error)||(!editingRoad&&!removingRoad&&!World.canBuild(world,key));
-    redraw();
-  };
-  const point=(px,pz)=>{
-    const mark={x:Math.round(px*2)/2,z:Math.round(pz*2)/2};
-    planChoice.cursor=mark;
-    if(editingRoad){
-      if(!planChoice.start||planChoice.end){planChoice.start=mark;planChoice.end=null;}
-      else planChoice.end=mark;
-    }else if(removingRoad){
-      const hit=World.nearestRoad(mark,World.parkRoads(world));
-      planChoice.roadIndex=hit&&hit.distance<=2?hit.index:null;
-    }else planChoice.site={...mark,...planChoice.shape};
-    refresh();
-  };
-  map.addEventListener("click",event=>{
-    const rect=map.getBoundingClientRect();
-    point(bounds.left+(event.clientX-rect.left)/rect.width*(bounds.right-bounds.left),
-      bounds.top+(event.clientY-rect.top)/rect.height*(bounds.bottom-bounds.top));
-  });
-  map.addEventListener("keydown",event=>{
-    const direction={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[event.key];
-    if(!direction)return;
-    event.preventDefault();
-    const current=planChoice.cursor??planChoice.site??{x:-7,z:-7};
-    if(editingRoad&&planChoice.start){
-      planChoice.cursor={x:current.x+direction[0],z:current.z+direction[1]};
-      planChoice.end=planChoice.cursor;
-      refresh();
-    }else point(current.x+direction[0],current.z+direction[1]);
-  });
-  if(World.habitatKeys.includes(key)){
-    for(const [axis,title,min,max] of [["width","Breite",12,24],["depth","Tiefe",10,20]]){
-      const group=document.createElement("div");
-      const size=document.createElement("strong");
-      const showSize=()=>size.textContent=title+" "+planChoice.shape[axis]+" m";
-      for(const delta of [-2,2]){
-        const button=document.createElement("button");
-        button.type="button";
-        button.textContent=delta<0?"−":"+";
-        button.setAttribute("aria-label",title+(delta<0?" verringern":" erhöhen"));
-        button.addEventListener("click",()=>{
-          planChoice.shape[axis]=clamp(Math.round(planChoice.shape[axis]+delta),min,max);
-          if(planChoice.site)planChoice.site[axis]=planChoice.shape[axis];
-          showSize();
-          refresh();
-        });
-        if(delta>0)group.append(size);
-        group.append(button);
+    rect({...cave,width:5.2,depth:5.2},"#57635b","#abb9ab");
+    text("Höhle",cave.x,cave.z-3.1);
+    if(editing){
+      if(choice.start&&choice.end)stroke([[choice.start.x,choice.start.z],[choice.end.x,choice.end.z]],
+        problem?"#ffaaa2":"#ffe39a",2.2*scale);
+      if(problem?.obstacle)rect(problem.obstacle,"#c64e4c66","#ffb5a7");
+      pin(choice.start,"A",choice.active==="start");
+      pin(choice.end,"B",choice.active==="end");
+    }else if(removing&&choice.removeCursor){
+      pin(choice.removeCursor,"×",true);
+    }else if(choice.site){
+      rect(World.mapFootprint(world,key,choice.site),error?"#c64e4c88":"#ffe39a77",error?"#ffb5a7":"#ffe39a");
+      const previous=World.habitatKeys.includes(key)&&World.placement(world,key);
+      if(previous){
+        const sx=choice.site.width/previous.width,sz=choice.site.depth/previous.depth;
+        for(const [kind,fixture] of Object.entries(World.fixtures)){
+          if(fixture.pen!==key)continue;
+          const site=World.placement(world,kind);
+          if(!site)continue;
+          const footprint=World.mapFootprint(world,kind,site);
+          rect({x:choice.site.x+(site.x-previous.x)*sx,z:choice.site.z+(site.z-previous.z)*sz,
+            width:footprint.width*(kind==="water"?sx:1),depth:footprint.depth*(kind==="water"?sz:1)},"#6b8d95","#d0ddd4");
+        }
       }
-      showSize();
-      dimensions.append(group);
+      pin(choice.site,"+",true);
     }
   }
-  back.addEventListener("click",()=>{panelMode=planChoice.returnTo;renderPanel();});
-  confirm.addEventListener("click",()=>{
-    const done=editingRoad?World.buildRoad(world,planChoice.start,planChoice.end):
-      removingRoad?World.removeRoad(world,planChoice.roadIndex):World.build(world,key,planChoice.site);
-    if(!done)return;
-    panelMode=planChoice.returnTo;
-    sceneDirty=true;
-    changed(removingRoad?"Wegabschnitt entfernt.":editingRoad?"Weg gebaut.":"Bauplatz übernommen.");
+
+  function refresh(){
+    const problem=editing?World.roadProblem(world,choice.start,choice.end):null;
+    const error=editing?problem?.message:removing?
+      choice.roadIndex==null?"Wähle einen Wegabschnitt.":"":World.placementError(world,key,choice.site);
+    const message=editing&&choice.lastRoad&&!choice.end&&choice.active==="end"?"Weg gebaut. Tippe auf das nächste Ziel.":
+      problem?.obstacle?"Im Weg: "+problem.obstacle.name:error||
+      (removing?"Der markierte Abschnitt wird entfernt.":editing?"Weg passt.":"Bauplatz ist frei.");
+    if(status.textContent!==message)status.textContent=message;
+    status.classList.toggle("invalid",Boolean(error&&(choice.site||choice.end)));
+    confirm.textContent=editing?choice.start&&choice.end?"Weg bauen · "+World.roadPrice(world,choice.start,choice.end)+" €":"Weg bauen":
+      removing?"Abschnitt entfernen":World.placement(world,key)?"Hierhin verschieben":"Hier bauen · "+item.cost+" €";
+    confirm.disabled=Boolean(error)||(!editing&&!removing&&!World.canBuild(world,key));
+    scaleText.textContent=Math.round(choice.zoom*100)+" %";
+    zoomIn.disabled=choice.zoom>=5;
+    zoomOut.disabled=choice.zoom<=1;
+    for(const pad of pads)pad.disabled=!focus();
+    if(editing){
+      startButton.setAttribute("aria-pressed",String(choice.active==="start"));
+      endButton.setAttribute("aria-pressed",String(choice.active==="end"));
+      reset.disabled=!choice.start&&!choice.end;
+      undo.hidden=!choice.lastRoad;
+    }
+    draw(problem,error);
+  }
+
+  function applyPoint(point,{snap=false,advance=false}={}){
+    const mark={x:Math.round(clamp(point.x,bounds.left,bounds.right)*2)/2,
+      z:Math.round(clamp(point.z,bounds.top,bounds.bottom)*2)/2};
+    if(editing){
+      const active=choice.active,other=choice[active==="start"?"end":"start"];
+      const snapped=snap?World.snapRoadPoint(world,mark,Math.min(2.4,14/viewport().scale),other):mark;
+      const rawValid=other&&!World.roadError(world,mark,other);
+      choice[active]=rawValid&&World.roadError(world,snapped,other)?mark:snapped;
+      if(advance&&active==="start")choice.active="end";
+    }else if(removing){
+      choice.removeCursor=mark;
+      const hit=World.nearestRoad(point,World.parkRoads(world));
+      choice.roadIndex=hit&&hit.distance<=Math.min(2,14/viewport().scale)?hit.index:null;
+    }else choice.site={...mark,...choice.shape};
+    refresh();
+  }
+  function nudge(dx,dz){
+    const mark=(removing?choice.removeCursor:focus())??choice.center;
+    applyPoint({x:mark.x+dx*.5,z:mark.z+dz*.5});
+  }
+  function localPoint(event){
+    const rect=map.getBoundingClientRect();
+    return viewport().point(event.clientX-rect.left,event.clientY-rect.top);
+  }
+  let drag=null,skipClick=false;
+  map.addEventListener("pointerdown",event=>{
+    if(event.button!==0||drag)return;
+    skipClick=false;
+    const mark=focus(),picked=localPoint(event);
+    drag={id:event.pointerId,x:event.clientX,y:event.clientY,center:{...choice.center},
+      moving:false,marker:!removing&&mark&&World.between(mark,picked)*viewport().scale<=16};
+    map.setPointerCapture(event.pointerId);
   });
+  map.addEventListener("pointermove",event=>{
+    if(drag?.id!==event.pointerId)return;
+    const dx=event.clientX-drag.x,dy=event.clientY-drag.y;
+    if(!drag.moving&&Math.hypot(dx,dy)<6)return;
+    drag.moving=true;
+    skipClick=true;
+    if(drag.marker)applyPoint(localPoint(event),{snap:editing});
+    else if(choice.zoom>1){
+      const {scale}=viewport();
+      choice.center={x:clamp(drag.center.x-dx/scale,bounds.left,bounds.right),
+        z:clamp(drag.center.z-dy/scale,bounds.top,bounds.bottom)};
+      refresh();
+    }
+  });
+  for(const name of ["pointerup","pointercancel","lostpointercapture"])map.addEventListener(name,event=>{
+    if(drag?.id===event.pointerId)drag=null;
+  });
+  map.addEventListener("click",event=>{
+    if(skipClick){skipClick=false;return;}
+    applyPoint(localPoint(event),{snap:editing,advance:true});
+  });
+  map.addEventListener("keydown",event=>{
+    const names={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]};
+    if(editing&&event.key==="Enter"&&choice.start&&choice.active==="start"){
+      event.preventDefault();
+      choice.active="end";
+      refresh();
+    }else if(names[event.key]){
+      event.preventDefault();
+      nudge(...names[event.key]);
+    }
+  });
+  map.addEventListener("wheel",event=>{
+    event.preventDefault();
+    zoomTo(choice.zoom*(event.deltaY<0?1.19:1/1.19),localPoint(event));
+  },{passive:false});
+
+  function commit(){
+    if(editing){
+      if(!choice.start||!choice.end)return;
+      const {start,end}=choice,cost=World.roadPrice(world,start,end),index=World.parkRoads(world).length;
+      if(!World.buildRoad(world,start,end))return;
+      choice.lastRoad={start,end,cost,index};
+      choice.start=end;
+      choice.end=null;
+      choice.active="end";
+      sceneDirty=true;
+      persist();
+      updateHud();
+      refresh();
+      return;
+    }
+    const done=removing?World.removeRoad(world,choice.roadIndex):World.build(world,key,choice.site);
+    if(!done)return;
+    panelMode=choice.returnTo;
+    sceneDirty=true;
+    changed(removing?"Wegabschnitt entfernt.":"Bauplatz übernommen.");
+  }
+  const observer=new ResizeObserver(()=>{
+    if(!map.isConnected||choice!==planChoice||!panel.open){observer.disconnect();return;}
+    refresh();
+  });
+  observer.observe(map);
   refresh();
 }
 
@@ -556,6 +739,8 @@ function renderPanel() {
   const management=!visit&&["build","staff","goals"].includes(panelMode);
   $("park-tabs").hidden=!management;
   panel.classList.toggle("park-dialog",management);
+  panel.classList.toggle("plan-dialog",panelMode==="layout");
+  target.classList.toggle("park-plan-layout",panelMode==="layout");
   if(management){
     target.setAttribute("role","tabpanel");
     target.setAttribute("aria-labelledby","park-tab-"+parkTab);

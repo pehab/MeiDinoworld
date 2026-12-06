@@ -67,10 +67,9 @@ async function playthrough() {
   function tapPlan(point){
     const map=document.querySelector(".park-plan");
     check(map,"Park plan did not open");
-    const rect=map.getBoundingClientRect(),b=World.planBounds;
-    map.dispatchEvent(new MouseEvent("click",{bubbles:true,
-      clientX:rect.left+(point.x-b.left)/(b.right-b.left)*rect.width,
-      clientY:rect.top+(point.z-b.top)/(b.bottom-b.top)*rect.height}));
+    const rect=map.getBoundingClientRect();
+    const view=parkPlanViewport(map.clientWidth,map.clientHeight,planChoice.center,planChoice.zoom);
+    map.dispatchEvent(new MouseEvent("click",{bubbles:true,clientX:rect.left+view.x(point.x),clientY:rect.top+view.z(point.z)}));
   }
   const confirmPlan = prefix => [...document.querySelectorAll("#panel-content button.primary")].find(button=>button.textContent.startsWith(prefix));
   function road(a,b){
@@ -80,6 +79,8 @@ async function playthrough() {
     const confirm=confirmPlan("Weg bauen");
     check(confirm&&!confirm.disabled,"Invalid test road: "+document.querySelector("#panel-content [aria-live]").textContent);
     confirm.click();
+    check(planChoice.start && World.between(planChoice.start,b)<.01,"Road preview did not continue from the saved end");
+    [...document.querySelectorAll(".plan-commit button")].find(button=>button.textContent==="Fertig").click();
   }
   function place(key,point){
     tapPlan(point);
@@ -110,7 +111,12 @@ async function playthrough() {
   check(id("park-tab-animals").getAttribute("aria-selected")==="true","New parks should open at the first habitat");
   choose("Gehege abgrenzen");
   document.querySelector('[aria-label="Breite erhöhen"]').click();
-  place("fence",{x:-11,z:-4});
+  document.querySelector(".park-plan").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}));
+  check(planChoice.site,"Keyboard could not place the first marker");
+  tapPlan({x:-11.5,z:-4});
+  document.querySelector('[aria-label="Nach rechts um einen halben Meter"]').click();
+  check(planChoice.site.x===-11,"Fence fine movement did not apply");
+  confirmPlan("Hier").click();
   check(World.placement(world,"fence").width===18,"Picked habitat size not saved");
   choose("Wasserstelle anlegen");
   place("water",{x:-9,z:-5});

@@ -469,3 +469,17 @@ assert.equal(deep.brachio.notes,3);
 for(let i=0;i<5;i++)reach();
 assert.equal(deep.area,"park");
 console.log("Planned ranger stops, train ride and Brachiosaurus route passed.");
+
+
+const precision=g.newWorld("precision","Wege");
+precision.notes=3; precision.admitted=true;
+assert.ok(g.build(precision,"gate",{x:-23,z:14}));
+assert.deepEqual(g.snapRoadPoint(precision,{x:-22.2,z:13.6},2),{x:-23,z:14});
+assert.ok(g.buildRoad(precision,{x:-23,z:14},{x:-11,z:8}));
+assert.deepEqual(g.snapRoadPoint(precision,{x:-10.7,z:7.8},1.6),{x:-11,z:8});
+const joining=g.snapRoadPoint(precision,{x:-17,z:10},1.6);
+assert.ok(g.nearestRoad(joining,g.parkRoads(precision)).distance<1e-8);
+assert.ok(g.build(precision,"fence",{x:-11,z:-4,width:18,depth:12}));
+assert.equal(g.roadProblem(precision,{x:-11,z:8},{x:-11,z:0}).obstacle.name,"Triceratops-Gehege");
+assert.equal(g.roadProblem(precision,{x:-11,z:8},{x:-11,z:4}),null);
+console.log("Planner snapping and obstacle diagnostics passed.");
