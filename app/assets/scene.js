@@ -927,8 +927,7 @@ function movingGeometry(scene,world,time,rangerAngle,moving,visit=null){
   const pose=DinoWorld.visitorPose(world,visitor,time);
   if(!pose)continue;
   const ground=pose.seated?Math.max(0,groundHeight(scene,pose.x,pose.z,water,pond)):.32;
-  const offset=pose.stopped&&!pose.seated?1.50:0;
-  crowdPerson(m,V(pose.x,ground,pose.z+offset),pose.heading,guestPaint[visitor.id%guestPaint.length],
+  crowdPerson(m,V(pose.x,ground,pose.z),pose.heading,guestPaint[visitor.id%guestPaint.length],
     !pose.seated&&visitor.id%4===2?.72:1,pose.stopped?0:pose.age*8,pose.seated);
  }
  return new Float32Array(m.data);
