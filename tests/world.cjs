@@ -483,3 +483,48 @@ assert.ok(g.build(precision,"fence",{x:-11,z:-4,width:18,depth:12}));
 assert.equal(g.roadProblem(precision,{x:-11,z:8},{x:-11,z:0}).obstacle.name,"Triceratops-Gehege");
 assert.equal(g.roadProblem(precision,{x:-11,z:8},{x:-11,z:4}),null);
 console.log("Planner snapping and obstacle diagnostics passed.");
+
+const sidePark=g.newWorld("side-stall","Imbiss im Seitenweg");
+Object.assign(sidePark,{cash:1000,notes:3,discovered:3,admitted:true});
+assert.ok(g.build(sidePark,"gate",{x:-24,z:8}));
+assert.ok(g.build(sidePark,"fence",{x:-16,z:-5,width:12,depth:10}));
+for(const [a,b] of [
+  [{x:-24,z:8},{x:-16,z:8}],
+  [{x:-16,z:8},{x:-16,z:2.5}],
+  [{x:-16,z:8},{x:-4,z:8}],
+  [{x:-4,z:8},{x:-4,z:14}]
+])assert.ok(g.buildRoad(sidePark,a,b));
+assert.ok(g.build(sidePark,"snack",{x:-1,z:13}));
+const snackApproach={x:-4,z:13};
+assert.equal(g.guestShop(sidePark,snackApproach),"snack");
+assert.ok(g.nearestRoad(snackApproach,g.guestRoute(sidePark,"tric").slice(1).map((b,i)=>[g.guestRoute(sidePark,"tric")[i],b])).distance>3.35);
+const thirsty={id:3,species:"tric",entered:0};
+sidePark.visitors=[thirsty];
+sidePark.nextVisit=100;
+let stopped=false;
+for(let age=0;age<28;age+=.1){
+  const pose=g.visitorPose(sidePark,thirsty,age);
+  assert.ok(g.canWalkVisitor(sidePark,pose),JSON.stringify(pose));
+  if(pose.stopped){
+    stopped=true;
+    assert.equal(g.guestShop(sidePark,pose),"snack");
+  }
+}
+assert.ok(stopped);
+g.advance(sidePark,27);
+assert.ok(thirsty.boughtSnack);
+assert.equal(sidePark.shopIncome,4);
+assert.equal(sidePark.visitorTips,2);
+assert.equal(thirsty.reaction.need,"snack");
+assert.equal(thirsty.reaction.met,true);
+g.advance(sidePark,3);
+assert.equal(sidePark.visitors.length,0);
+assert.ok(g.removeRoad(sidePark,2));
+assert.equal(g.guestShop(sidePark,snackApproach),undefined);
+const disconnected={id:9,species:"tric",entered:sidePark.clock};
+sidePark.visitors=[disconnected];
+g.advance(sidePark,25);
+assert.equal(disconnected.reaction.met,false);
+assert.equal(disconnected.boughtSnack,undefined);
+assert.equal(sidePark.shopIncome,4);
+console.log("NPCs detour to an accessible snack stand, pay once on arrival and skip a disconnected branch.");

@@ -211,7 +211,7 @@ function placeOverlay(item,frame,x,y,z){
 }
 function updateVisitorBubble(frame){
   const bubble=$("visitor-bubble");
-  const guest=world&&!explorer()&&world.visitors.find(item=>item.reaction&&world.clock-item.entered<20);
+  const guest=world&&!explorer()&&world.visitors.find(item=>world.clock-item.reaction?.at<5);
   const position=guest&&World.visitorPose(world,guest,gameTime);
   if(!position){bubble.hidden=true;return;}
   const {need,met}=guest.reaction,wish=World.visitorWishes[need];

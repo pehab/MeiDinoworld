@@ -606,7 +606,13 @@
       const stop=placement(world,key),access=stop&&nearestRoad(stop,active);
       if(access&&access.distance<=3.35)attractions[key]=roundTrip(access,stop);
     }
-    const value={roads,layout:world.layout,active,routes,gate,tour,attractions};
+    const shopAccess={};
+    for(const shop of Object.keys(shops)){
+      const site=placement(world,shop);
+      const access=site&&nearestRoad(site,active);
+      if(access&&access.distance<=3.35)shopAccess[shop]={site,access,route:roundTrip(access)};
+    }
+    const value={roads,layout:world.layout,active,routes,gate,tour,attractions,shopAccess};
     routeCache.set(world,value);
     return value;
   }
@@ -890,29 +896,73 @@
     if(prize)world.souvenirs[rallyPrize]=1;
     return {name:speciesInfo[spot.species].name,prize};
   }
-  function visitorTravelAge(visitor,age) {
-    return age-(visitor.stop?Math.min(3,Math.max(0,age-visitor.stop.age)):0);
+  const itineraryCache=new WeakMap();
+  const visitorNeed=visitor=>Math.floor(visitor.id/3)%2===0?"bench":"snack";
+  function visitorItinerary(world,visitor){
+    const net=navigation(world);
+    let cached=itineraryCache.get(world);
+    if(cached?.net!==net||cached.decorations!==world.decorations.length){
+      cached={net,decorations:world.decorations.length,plans:new Map()};
+      itineraryCache.set(world,cached);
+    }
+    const species=visitor.species??(visitor.stego?"stego":"tric"),need=visitorNeed(visitor);
+    const key=species+":"+need;
+    if(cached.plans.has(key))return cached.plans.get(key);
+    const direct=net.routes[species];
+    if(!direct)return null;
+    let route=direct,stop=null;
+    const reachableSnack=net.shopAccess.snack;
+    if(need==="snack"&&reachableSnack){
+      const {access,site,route:toShop}=reachableSnack;
+      let hit=nearestRoad(access,segments(direct));
+      if(hit.distance>1e-5&&toShop.length){
+        const outward=direct.slice(0,(direct.length+1)/2);
+        const betweenStops=visitLeg(direct,toShop);
+        const fromShop=toShop.slice((toShop.length+1)/2);
+        route=[...outward,...betweenStops.slice(1),...fromShop];
+        const node=outward.length+betweenStops.length-2;
+        hit={...access,index:node,t:0};
+      }
+      stop={kind:need,x:access.x,z:access.z,index:hit.index,t:hit.t,
+        heading:Math.atan2(site.x-access.x,site.z-access.z)};
+    }
+    if(need==="bench"){
+      const pieces=segments(route);
+      const bench=world.decorations.find(prop=>prop.kind==="bench"&&nearestRoad(prop,pieces).distance<=2.9);
+      if(bench)stop={kind:need,...nearestRoad(bench,pieces),x:bench.x,z:bench.z,heading:Math.PI};
+    }
+    const at=hit=>25*(hit.index+hit.t)/(route.length-1);
+    if(stop)stop.at=at(stop);
+    const shopping={};
+    for(const [id,{access}] of Object.entries(net.shopAccess)){
+      const hit=nearestRoad(access,segments(route));
+      if(hit.distance<=1e-5)shopping[id]=at(hit);
+    }
+    const plan={route,stop,shopping};
+    cached.plans.set(key,plan);
+    return plan;
+  }
+  function visitorTravelAge(plan,age){
+    return age-(plan.stop?Math.min(3,Math.max(0,age-plan.stop.at)):0);
   }
   function visitorPose(world,visitor,time){
-    const route=navigation(world).routes[visitor.species??(visitor.stego?"stego":"tric")];
-    if(!route||route.length<2)return null;
-    const age=Math.max(0,time-visitor.entered),progress=visitorTravelAge(visitor,age)/25*(route.length-1);
-    const stop=visitor.stop;
-    if(stop&&age>=stop.age&&age<stop.age+3)
-      return {x:stop.x,z:stop.z,heading:Math.PI,age,seated:stop.kind==="bench",stopped:true};
+    const plan=visitorItinerary(world,visitor);
+    if(!plan)return null;
+    const {route,stop}=plan;
+    const age=Math.max(0,time-visitor.entered),progress=visitorTravelAge(plan,age)/25*(route.length-1);
+    if(stop&&age>=stop.at&&age<stop.at+3)
+      return {x:stop.x,z:stop.z,heading:stop.heading,age,seated:stop.kind==="bench",stopped:true};
     const index=Math.min(route.length-2,Math.floor(progress)),t=Math.min(1,progress-index);
     const a=route[index],b=route[index+1],lane=(visitor.id%3-1)*.52;
-    return {x:a[0]+(b[0]-a[0])*t,z:a[1]+(b[1]-a[1])*t+lane,
-      heading:Math.atan2(b[0]-a[0],b[1]-a[1]),age};
+    const heading=Math.atan2(b[0]-a[0],b[1]-a[1]);
+    return {x:a[0]+(b[0]-a[0])*t+Math.cos(heading)*lane,
+      z:a[1]+(b[1]-a[1])*t-Math.sin(heading)*lane,heading,age};
   }
   function guestShop(world, position) {
     let nearest, limit=3.35;
-    for (const key of Object.keys(shops)) {
-      const stand=placement(world,key);
-      const access=stand&&nearestRoad(stand,navigation(world).active);
-      if (!access || access.distance>3.35) continue;
-      const distance=between(position,stand);
-      if (distance<=limit && canInteract(position,access)) {
+    for(const [key,{site,access}] of Object.entries(navigation(world).shopAccess)){
+      const distance=between(position,site);
+      if(distance<=limit&&canInteract(position,access)){
         nearest=key;
         limit=distance;
       }
@@ -1041,23 +1091,6 @@
     const events=[];
     const net=navigation(world);
     const open=Object.keys(speciesInfo).filter(id=>herd(world,id).admitted&&net.routes[id]);
-    const benches=world.decorations.filter(item=>item.kind==="bench");
-    const stopsFor=(props,route,maxDistance)=>{
-      const list=segments(route);
-      for(const prop of props){
-        const access=prop&&nearestRoad(prop,list);
-        if(access&&access.distance<=maxDistance)
-          return {x:prop.x,z:prop.z,age:Math.max(1,Math.min(24,Math.round(25*(access.index+access.t)/(route.length-1))))};
-      }
-      return null;
-    };
-    const snackStop=placement(world,"snack");
-    const comfort=Object.fromEntries(Object.entries(net.routes).map(([id,route])=>
-      [id,{bench:stopsFor(benches,route,2.9),snack:stopsFor([snackStop],route,3.35)}]));
-    const purchaseTimes=Object.fromEntries(Object.entries(net.routes).map(([id,route])=>[id,["snack","souvenir"].map(key=>{
-      const site=placement(world,key), access=site&&nearestRoad(site,segments(route));
-      return access&&access.distance<=3.35 ? Math.max(1,Math.min(24,Math.round(25*(access.index+access.t)/(route.length-1)))) : -1;
-    })]));
     for(let second=0;second<seconds;second++){
       world.clock++;
       for(const [id,rule] of Object.entries(speciesInfo)){
@@ -1107,15 +1140,16 @@
         }
       }
       for(const visitor of world.visitors){
-        const id=visitor.species??(visitor.stego?"stego":"tric");
-        const [snack,souvenir]=purchaseTimes[id]??[];
-        const age=world.clock-visitor.entered,travelAge=visitorTravelAge(visitor,age);
-        const need=Math.floor(visitor.id/3)%2===0?"bench":"snack";
-        const stop=comfort[id]?.[need];
-        if(!visitor.stop&&stop&&travelAge===stop.age)visitor.stop={...stop,kind:need};
-        if(age===15&&net.routes[id]){
-          const met=Boolean(stop);
-          visitor.reaction={need,met};
+        const plan=visitorItinerary(world,visitor);
+        if(!plan)continue;
+        const age=world.clock-visitor.entered,travelAge=visitorTravelAge(plan,age);
+        const previous=visitorTravelAge(plan,age-1);
+        const reached=time=>time===0?age===1:time!==undefined&&previous<time&&travelAge>=time;
+        const need=visitorNeed(visitor),stop=plan.stop;
+        const met=Boolean(stop);
+        const feedbackDue=met?Math.ceil(stop.at||1):15;
+        if(age===feedbackDue&&visitor.reaction?.at===undefined){
+          visitor.reaction={need,met,at:world.clock};
           world.feedback.push(visitor.reaction);
           if(world.feedback.length>12)world.feedback.shift();
           if(met){
@@ -1124,12 +1158,13 @@
           }
         }
         let sale=0;
-        if(travelAge===snack&&visitor.id%2===0&&!visitor.boughtSnack){visitor.boughtSnack=true;sale+=4;}
-        if(travelAge===souvenir&&visitor.id%3===0&&!visitor.boughtSouvenir){visitor.boughtSouvenir=true;sale+=8;}
+        const snackTime=stop?.kind==="snack"?stop.at:plan.shopping.snack;
+        if(reached(snackTime)&&(need==="snack"||visitor.id%2===0)&&!visitor.boughtSnack){visitor.boughtSnack=true;sale+=4;}
+        if(reached(plan.shopping.souvenir)&&visitor.id%3===0&&!visitor.boughtSouvenir){visitor.boughtSouvenir=true;sale+=8;}
         world.shopIncome+=sale;
         world.cash+=sale;
       }
-      world.visitors=world.visitors.filter(v=>world.clock-v.entered<(v.stop?28:25));
+      world.visitors=world.visitors.filter(v=>world.clock-v.entered<(visitorItinerary(world,v)?.stop?28:25));
       if(world.buildings.gate&&open.length&&world.clock>=world.nextVisit){
         world.nextVisit=world.clock+Math.max(1,4-open.length);
         if(world.visitors.length<8+3*open.length+(world.buildings.deck?3:0)){
