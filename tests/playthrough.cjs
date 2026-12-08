@@ -220,6 +220,23 @@ async function playthrough() {
   check(visit && World.between(visit.position,World.entry(world))===0,
     "Visitor must enter at the park gate");
   check(!id("build-open").hidden && id("build-open").textContent==="Park gestalten","Children need a way to enter build mode from their visit");
+  await until(()=>sceneKey==="visitor"&&previousFrame,"Visitor camera did not open");
+  const eye=previousFrame.eye.slice();
+  check(Math.abs(eye[0]-visit.position.x)<.01&&Math.abs(eye[2]-visit.position.z)<.01&&eye[1]>1.5&&eye[1]<2.5,
+    "The view is not at the visitor's eye level");
+  check(!id("visit-stick").hidden&&id("movement").hidden,"Visitor should use the walk stick");
+  const heading=orientation().front;
+  drag={id:123,x:0,y:0};
+  try {
+    const lookRight=x=>id("scene").dispatchEvent(new PointerEvent("pointermove",{pointerId:123,clientX:x,clientY:0}));
+    lookRight(Math.PI/.008);
+    const opposite=orientation().front;
+    check(heading[0]*opposite[0]+heading[1]*opposite[1]<-.99,"Visitor camera cannot turn behind the player");
+    lookRight(2*Math.PI/.008);
+    const fullTurn=orientation().front;
+    check(heading[0]*fullTurn[0]+heading[1]*fullTurn[1]>.99,"Visitor camera cannot complete a full turn");
+  } finally {drag=null;}
+
   for(const [x,z] of [[-12,8],[-9,8.75]])await walkTo({x,z},.45);
   await until(()=>!id("interact").hidden,"Imbiss unreachable");
   tap("interact");
@@ -406,8 +423,10 @@ async function playthrough() {
   await until(()=>!id("train-open").hidden,"Railway entrance missing by the road");
   tap("train-open");
   check(visit.train&&world.rail.income===World.railFare,"Train ticket did not start a ride");
+  check(id("visit-stick").hidden,"Walking control should be hidden while riding");
   await until(()=>!visit.train,"Train journey did not end",23000);
   check(visit.position.x>21&&World.canWalkVisitor(world,visit.position),"Train did not reach the connected stop");
+  check(!id("visit-stick").hidden,"Walking control did not return after leaving the train");
   tap("menu-open");
   create("Löschprobe");
   const temporary=world.id;
