@@ -16,6 +16,7 @@ const saveStorage = globalThis.DinoSaves ? {
   }
 } : localStorage;
 const pressed = new Set();
+const visitStick={id:null,x:0,z:0};
 const touch = new Map();
 const keyMap = { ArrowUp:"up", w:"up", ArrowDown:"down", s:"down", ArrowLeft:"left", a:"left", ArrowRight:"right", d:"right" };
 let slots, world, renderer, gameTime = 0, accumulator = 0, last = 0, lastEntities = -1;
@@ -108,7 +109,7 @@ function confirmWorldDeletion(){
 function resetCamera() {
   pendingPhoto=null;
   shownHint = null;
-  orbit = 0;
+  orbit = visit ? visitorEntranceYaw(world,visit.position) : 0;
   pitch = 0;
   zoom = 1;
   $("binoculars").setAttribute("aria-pressed","false");
@@ -134,6 +135,7 @@ function selectWorld(slot, asVisitor = false) {
   $("world-title").textContent = world.name;
   resetCamera();
   updateHud();
+  if(visit)notice("Zieh zum Umschauen. Mit dem Stick oder den Pfeiltasten läufst du.");
 }
 function showMenu() {
   if (!persist()) return;
@@ -144,8 +146,7 @@ function showMenu() {
   game.hidden = true;
   $("menu").hidden = false;
   $("notice").hidden = true;
-  pressed.clear();
-  touch.clear();
+  clearControls();
   resetCamera();
   renderMenu();
 }
@@ -174,7 +175,8 @@ function updateHud() {
     world.tours.started===null?0:Math.max(1,World.tourDuration-(world.clock-world.tours.started));
   $("tour-progress").hidden=!remaining||Boolean(visit)||world.area!=="park";
   $("tour-progress").textContent=remaining?"Führung · "+remaining+" s":"";
-  $("movement").hidden = !visit && !explorer();
+  $("movement").hidden = !explorer();
+  $("visit-stick").hidden = !visit||Boolean(visit.train);
   $("build-open").hidden = visit ? world.area !== "park"||Boolean(visit.train) : Boolean(explorer());
   $("book-open").hidden = Boolean(visit);
   $("guest-bag").hidden = !visit;
@@ -1074,13 +1076,13 @@ function openPanel(mode) {
   panelMode = mode;
   renderPanel();
   panel.showModal();
-  pressed.clear();
-  touch.clear();
+  clearControls();
 }
 function orientation() {
+  if(visit)return viewDirections(orbit);
   const view = presets[getScene()];
   const base = Math.atan2(view.eye[0] - view.target[0], view.eye[2] - view.target[2]);
-  return { front: [-Math.sin(base + orbit), -Math.cos(base + orbit)], right: [Math.cos(base + orbit), -Math.sin(base + orbit)] };
+  return viewDirections(base+orbit);
 }
 function move(seconds) {
   if ((!visit && !explorer()) || panel.open) return false;
@@ -1099,10 +1101,10 @@ function move(seconds) {
     return true;
   }
   const directions = new Set([...pressed, ...touch.values()]);
-  const x = Number(directions.has("right")) - Number(directions.has("left"));
-  const z = Number(directions.has("up")) - Number(directions.has("down"));
+  const x = Number(directions.has("right")) - Number(directions.has("left")) + (visit?visitStick.x:0);
+  const z = Number(directions.has("up")) - Number(directions.has("down")) + (visit?visitStick.z:0);
   if (!x && !z) return false;
-  const { front, right } = orientation(), speed = (visit ? 4.7 : 5.0) * seconds / Math.hypot(x,z);
+  const { front, right } = orientation(), speed = (visit ? 4.3 : 5.0) * seconds / Math.max(1,Math.hypot(x,z));
   const dx = (front[0]*z+right[0]*x)*speed, dz = (front[1]*z+right[1]*x)*speed;
   const p = position();
   if (visit) {
@@ -1183,12 +1185,14 @@ function tick(timestamp) {
     return;
   }
   let follow = null;
-  if (visit || explorer()) {
+  if (explorer()) {
     const p = position();
-    const origin = visit ? World.visitorEntry : exploringAnimalArea ? {x:5.1,z:10.05} : {x:8.6,z:11.6};
+    const origin = exploringAnimalArea ? {x:5.1,z:10.05} : {x:8.6,z:11.6};
     follow = { x: p.x-origin.x, z: p.z-origin.z };
   }
-  const frame = getFrame(scene,Math.max(canvas.clientWidth,1),Math.max(canvas.clientHeight,1),orbit,pitch,zoom,follow);
+  const width=Math.max(canvas.clientWidth,1),height=Math.max(canvas.clientHeight,1);
+  const frame=visit?getVisitorFrame(world,visit,width,height,orbit,pitch,zoom):
+    getFrame(scene,width,height,orbit,pitch,zoom,follow);
   if(pendingPhoto)capturePhoto(scene,frame);
   renderer.draw(frame, gameTime);
   lastDraw = timestamp;
@@ -1201,7 +1205,13 @@ function setZoom(next) {
   zoom = clamp(next,cave?.74:.53,cave?1.27:1.75);
   cameraDirty = true;
 }
+function resetVisitStick() {
+  visitStick.id=null;
+  visitStick.x=visitStick.z=0;
+  $("visit-stick-knob").style.transform="";
+}
 function clearControls() {
+  resetVisitStick();
   touch.clear();
   pressed.clear();
   drag = null;
@@ -1252,6 +1262,7 @@ function setupControls() {
   $("listen-open").addEventListener("click",()=>playDinoCall("para"));
   $("train-open").addEventListener("click",()=>{
     if(!visit||panel.open||!World.boardTrain(world,visit,gameTime))return;
+    clearControls();
     lastEntities=-1;
     changed("Einsteigen! Die Parkbahn fährt los.");
   });
@@ -1308,6 +1319,30 @@ function setupControls() {
       button.addEventListener(type,event => touch.delete(event.pointerId));
     }
   }
+  const stick=$("visit-stick");
+  const steer=event=>{
+    const rect=stick.getBoundingClientRect();
+    const dx=event.clientX-(rect.left+rect.width/2);
+    const dy=event.clientY-(rect.top+rect.height/2);
+    const radius=rect.width*.31,distance=Math.hypot(dx,dy);
+    const amount=clamp((distance/radius-.15)/.85,0,1);
+    visitStick.x=dx/(distance||1)*amount;
+    visitStick.z=-dy/(distance||1)*amount;
+    $("visit-stick-knob").style.transform="translate("+visitStick.x*radius+"px,"+(-visitStick.z*radius)+"px)";
+  };
+  stick.addEventListener("pointerdown",event=>{
+    if(!visit||visit.train||visitStick.id!==null||event.button!==0)return;
+    event.preventDefault();
+    visitStick.id=event.pointerId;
+    stick.setPointerCapture(event.pointerId);
+    steer(event);
+  });
+  stick.addEventListener("pointermove",event=>{
+    if(visitStick.id===event.pointerId)steer(event);
+  });
+  for(const type of ["pointerup","pointercancel","lostpointercapture"])stick.addEventListener(type,event=>{
+    if(visitStick.id===event.pointerId)resetVisitStick();
+  });
   game.addEventListener("selectstart",event => event.preventDefault());
   game.addEventListener("contextmenu",event => event.preventDefault());
   canvas.addEventListener("contextmenu",event => event.preventDefault());
@@ -1320,10 +1355,15 @@ function setupControls() {
   });
   canvas.addEventListener("pointermove",event => {
     if (drag?.id !== event.pointerId) return;
-    const cave = World.animalArea(getScene());
-    const turnLimit = cave ? .62 : 1.62;
-    orbit = clamp(orbit-(event.clientX-drag.x)*.006,-turnLimit,turnLimit);
-    pitch = clamp(pitch+(event.clientY-drag.y)*.005,cave?-.17:-.55,cave?.22:.65);
+    const dx=event.clientX-drag.x,dy=event.clientY-drag.y;
+    if(visit){
+      orbit=(orbit-dx*.008)%(2*Math.PI);
+      pitch=clamp(pitch-dy*.006,-1.03,1.03);
+    }else{
+      const cave=World.animalArea(getScene()),limit=cave?.62:1.62;
+      orbit=clamp(orbit-dx*.006,-limit,limit);
+      pitch=clamp(pitch+dy*.005,cave?-.17:-.55,cave?.22:.65);
+    }
     drag.x=event.clientX;
     drag.y=event.clientY;
     cameraDirty=true;

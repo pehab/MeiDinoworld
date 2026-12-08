@@ -315,13 +315,20 @@ function plant(m,x,y,z,h,seed,fern=false){
   }
  }
 }
-function path(m,points,width,color,raised=false){
+function path(m,points,width,color,raised=false,details=false){
  for(let i=1;i<points.length;i++){
   const a=points[i-1],b=points[i],side=norm(cross(sub(b,a),V(0,1,0)));
   const steps=Math.ceil(Math.hypot(...sub(b,a))/.20);
   for(let j=0;j<steps;j++){
    const p=mix(a,b,j/steps),q=mix(a,b,(j+.99)/steps), off=mul(side,width/2);
-   if(raised)m.box(mix(p,q,.5),V(width,.09,Math.hypot(...sub(q,p))+.008),mul(color,.88+.14*Math.sin(i*8+j*4.8)**2),2,Math.atan2(-side[2],-side[0]));
+   if(raised){
+    const center=mix(p,q,.5);
+    m.box(center,V(width,.09,Math.hypot(...sub(q,p))+.008),mul(color,.88+.14*Math.sin(i*8+j*4.8)**2),2,Math.atan2(-side[2],-side[0]));
+    if(details&&j%5===0)for(const edge of [-.42,.42]){
+     const nail=add(center,add(mul(side,width*edge),V(0,.047,0)));
+     m.quad(add(nail,V(-.014,0,-.014)),add(nail,V(-.014,0,.014)),add(nail,V(.014,0,.014)),add(nail,V(.014,0,-.014)),rgb('554a3a'));
+    }
+   }
    else m.quad(add(p,off),add(q,off),sub(q,off),sub(p,off),color);
   }
  }
@@ -368,7 +375,7 @@ function person(m,p,angle,shirt,scale=1,ranger=false,stride=0){
  if(ranger)m.box(V(0,1.23,-.145),V(.26,.39,.17),rgb('4e5143'),2);
  m.transform=null;
 }
-function kiosk(m,x,z,souvenirs){
+function kiosk(m,x,z,souvenirs,details=false){
  const color=rgb(souvenirs?'536e9a':'bb804d');
  m.box(V(x,.67,z),V(2.35,.90,1.34),wood,2);
  m.box(V(x,1.15,z),V(2.54,.12,1.48),rgb('ded0a1'));
@@ -376,6 +383,15 @@ function kiosk(m,x,z,souvenirs){
   m.box(V(x+dx,1.65,z+dz),V(.11,1.15,.11),wood,2);
  for(let i=0;i<8;i++)m.box(V(x-1.10+i*.315,2.25,z),V(.315,.12,1.65),i%2===0?color:cream,0,.0);
  for(let i=0;i<4;i++)m.box(V(x-.69+i*.46,1.30,z+.32),V(.23,.18,.20),i%2?color:cream);
+ if(details){
+  for(const dz of [-.69,.69]){
+   m.box(V(x,.91,z+dz),V(2.36,.10,.045),rgb('b28c5a'),2);
+   m.box(V(x,.49,z+dz),V(2.36,.10,.045),rgb('b28c5a'),2);
+   m.box(V(x,2.44,z+dz),V(1.05,.26,.055),rgb('403b31'),2);
+   for(let i=0;i<3;i++)m.box(V(x+(i-1)*.22,2.44,z+dz*1.06),V(.12,.12,.028),i===1?cream:color);
+  }
+  for(const dx of [-.86,.86])m.box(V(x+dx,1.30,z-.32),V(.16,.18,.17),rgb(souvenirs?'a0a776':'a85e42'));
+ }
 }
 const presets={
  visitor:{eye:V(-25.8,6.1,15.2),target:V(-17.9,.65,10.45),fov:52,mist:rgb('b4c6a9'),sun:norm(V(-.53,.81,.45)),cavern:0,title:'Parkbesuch'},
@@ -482,7 +498,7 @@ function geometry(scene,world=null){
    const corners=[V(left,0,front),V(right,0,front),V(right,0,back),V(left,0,back)];
    for(let i=0;i<4;i++)barrier(m,corners[i],corners[(i+1)%4]);
   }
-  for(const [a,b] of roads)path(m,[V(a[0],.30,a[1]),V(b[0],.30,b[1])],2.2,wood,true);
+  for(const [a,b] of roads)path(m,[V(a[0],.30,a[1]),V(b[0],.30,b[1])],2.2,wood,true,scene==="visitor");
   const rail=world?DinoWorld.railRoute(world):[];
   for(let i=1;i<rail.length;i++){
    const [ax,az]=rail[i-1],[bx,bz]=rail[i],heading=Math.atan2(bx-ax,bz-az);
@@ -498,7 +514,7 @@ function geometry(scene,world=null){
   }
   for(const key of ["snack","souvenir"]){
    const stand=DinoWorld.placement(world,key);
-   if(stand)kiosk(m,stand.x,stand.z,key==="souvenir");
+   if(stand)kiosk(m,stand.x,stand.z,key==="souvenir",scene==="visitor");
   }
   const deck=DinoWorld.placement(world,"deck");
   if(deck)pavilion(m,deck.x,deck.z);
@@ -722,6 +738,30 @@ function geometry(scene,world=null){
  }
  return new Float32Array(m.data);
 }
+function viewDirections(yaw){
+ return {front:[-Math.sin(yaw),-Math.cos(yaw)],right:[Math.cos(yaw),-Math.sin(yaw)]};
+}
+function visitorEntranceYaw(world,position){
+ const {routes,active}=DinoWorld.navigation(world);
+ const route=Object.values(routes)[0];
+ const road=DinoWorld.nearestRoad(position,active);
+ const ahead=route?.find(([x,z])=>Math.hypot(x-position.x,z-position.z)>.45)
+   ?? (road?active[road.index].reduce((a,b)=>Math.hypot(a[0]-position.x,a[1]-position.z)>
+     Math.hypot(b[0]-position.x,b[1]-position.z)?a:b):null);
+ return ahead?Math.atan2(position.x-ahead[0],position.z-ahead[1]):0;
+}
+function getVisitorFrame(world,visit,width,height,yaw,pitch,zoom){
+ const s=presets.visitor,{x,z}=visit.position,{front}=viewDirections(yaw);
+ const terrain=groundHeight("visitor",x,z,world.buildings.water,lakeShape("visitor",world));
+ const eye=V(x,visit.train?1.54:Math.max(.32,terrain)+1.62,z);
+ const direction=V(front[0]*Math.cos(pitch),Math.sin(pitch),front[1]*Math.cos(pitch));
+ const aspect=width/height;
+ const verticalFov=2*Math.atan(Math.tan(Math.PI/5.5)/Math.min(1,aspect))*180/Math.PI;
+ const fov=clamp(verticalFov*zoom,50,100);
+ return {eye,proj:matMul(lens(aspect,fov),look(eye,add(eye,direction))),light:visitorLight,
+   sun:s.sun,mist:s.mist,cavern:0};
+}
+const visitorLight=matMul(ortho(29,27,1,86),look(add(V(5,.2,0),mul(presets.visitor.sun,40)),V(5,.2,0)));
 function getFrame(scene,width,height,orbit=0,pitch=0,zoom=1,follow=null){
  const s=presets[scene],d=sub(s.eye,s.target);
  const target=follow ? add(s.target,V(follow.x,0,follow.z)) : s.target;
@@ -874,11 +914,11 @@ function railCar(m,at){
  const {x,z,heading}=at;
  m.box(V(x,.53,z),V(1.05,.44,1.95),rgb('ad7949'),2,heading);
  m.box(V(x,.87,z),V(.92,.20,1.82),rgb('7a913d'),2,heading);
- m.box(V(x,1.47,z),V(1.10,.14,1.90),rgb('507a81'),2,heading);
+ m.box(V(x,2.25,z),V(1.10,.14,1.90),rgb('507a81'),2,heading);
  for(const side of [-1,1])for(const end of [-1,1]){
   const a=x+Math.cos(heading)*.44*side+Math.sin(heading)*.71*end;
   const b=z-Math.sin(heading)*.44*side+Math.cos(heading)*.71*end;
-  m.box(V(a,1.17,b),V(.09,.63,.09),wood,2);
+  m.box(V(a,1.55,b),V(.09,1.41,.09),wood,2);
   m.ell(V(a,.36,b),V(.17,.22,.21),rgb('35372b'),2,7,5);
  }
 }
@@ -887,12 +927,12 @@ function movingGeometry(scene,world,time,rangerAngle,moving,visit=null){
  if(!world)return new Float32Array();
  const cave=scene==='cave',away=DinoWorld.animalArea(scene);
  const water=cave||(!away&&world.buildings.water);
- if(visit || DinoWorld.exploring(world)){
-  const ranger=visit ? visit.position : away ? world.caveRanger : world.ranger;
+ if(!visit&&DinoWorld.exploring(world)){
+  const ranger=away?world.caveRanger:world.ranger;
   const bob=moving?Math.abs(Math.sin(time*8))*.048:0;
   const ground=groundHeight(scene,ranger.x,ranger.z,water,lakeShape(scene,cave?null:world));
-  const height=visit?Math.max(.32,ground):scene==="river"&&DinoWorld.canWalkRiver(ranger)?Math.max(.04,ground):ground;
-  person(m,V(ranger.x,height+bob,ranger.z),rangerAngle,visit?'b86b51':'a48548',1,!visit,moving?time*8:0);
+  const height=scene==="river"&&DinoWorld.canWalkRiver(ranger)?Math.max(.04,ground):ground;
+  person(m,V(ranger.x,height+bob,ranger.z),rangerAngle,'a48548',1,true,moving?time*8:0);
  }
  if(scene==="canopy"){
   const p=canopyHerdPosition(world,time);

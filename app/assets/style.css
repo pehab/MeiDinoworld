@@ -72,3 +72,6 @@ dialog{background:#1b291ef7;color:inherit;border:1px solid #9caa74;border-radius
 @media(orientation:landscape) and (max-height:485px){
   .plan-tools .panel-info{display:none}
 }
+
+#visit-stick{position:absolute;bottom:max(15px,env(safe-area-inset-bottom));left:max(15px,env(safe-area-inset-left));width:105px;height:105px;display:grid;place-items:center;padding:0;border-radius:50%;background:#17291dba;border:1px solid #d5e0b56b;touch-action:none}
+#visit-stick-knob{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:#e8d5a5;color:#26382d;font-size:23px;pointer-events:none}

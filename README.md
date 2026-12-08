@@ -16,6 +16,8 @@ Hinter der Nebelsenke führt der Hochpfad zu einer wandernden Brachiosaurus-Fami
 
 Im Bauplan kannst du vergrößern, den Kartenausschnitt verschieben und die Markierung ziehen oder in Halbmeterschritten versetzen. Wege rasten an bestehenden Anschlüssen ein. Ein gebauter Abschnitt dient als Start für den nächsten.
 
+Im Besuchermodus läufst du aus der Ich-Perspektive mit dem Stick oder den Pfeiltasten. Ziehe über die 3D-Ansicht, um dich frei umzusehen.
+
 ## Spielen
 
 Veröffentlichte APKs findest du unter [GitHub Releases](https://github.com/pehab/MeiDinoworld/releases). Auf dem Gerät wird Android ab Version 8 mit einem aktuellen Android System WebView und WebGL 2 benötigt. Welten, Parkkasse und Tierpflege werden nur auf dem Gerät gespeichert. Die Schaltfläche „Nach Updates suchen“ fragt die neueste GitHub-Veröffentlichung ab und öffnet einen verfügbaren APK-Download im Browser.
